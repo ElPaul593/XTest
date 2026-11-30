@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: './tests',
+  testIgnore: ['**/tests/persistence/**'],
   timeout: 45000,
   expect: { timeout: 12000 },
   retries: process.env.CI ? 1 : 0,

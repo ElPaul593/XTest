@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "playwright test",
+    "test:persistence": "playwright test --config=playwright.persistence.config.js",
     "test:headed": "playwright test --headed --workers=1",
     "test:ui": "playwright test --ui",
     "test:demo": "playwright test --config=playwright.demo.config.js --headed --workers=1 --trace on",

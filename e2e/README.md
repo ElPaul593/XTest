@@ -36,6 +36,28 @@ Opciones en `e2e/`:
 En GitHub Actions los resultados JUnit, HTML y videos se publican como artifacts.
 El resultado solo cuenta como **aprobado** cuando el run figure exitoso.
 
+## Pruebas contra backend y MongoDB aislados
+
+Las pruebas existentes interceptan la API y validan la SPA, pero no demuestran
+persistencia. Para ejecutar la nueva capa con backend real:
+
+```bash
+cd e2e
+npm run test:persistence
+```
+
+Playwright inicia automáticamente un MongoDB efímero mediante
+`mongodb-memory-server`, el backend real en `127.0.0.1:5001` y Vite en
+`127.0.0.1:5174`. Los datos sobreviven entre peticiones durante la ejecución y
+se descartan al cerrar el proceso; no se necesita Docker, MongoDB local, Atlas
+ni configurar `backend/.env`. El servidor de pruebas fuerza una base
+`culturaltrip_e2e` aislada y evita llamadas a proveedores externos.
+
+Esta capa valida registro e inicio de sesión, autorización y CRUD de rutas,
+creación/consulta/conflicto/cancelación de reservas y CRUD de calificaciones.
+No reemplaza los flujos existentes con mocks: las dos suites se ejecutan por
+separado con `npm test` y `npm run test:persistence`.
+
 ## Escenarios
 
 - XT-E2E-01: navegación pública al login.
