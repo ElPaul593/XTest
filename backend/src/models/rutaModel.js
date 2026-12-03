@@ -17,6 +17,21 @@ const RutaSchema = new mongoose.Schema({
   duracionEstimada: { type: Number, default: null },
   mapNoDisponible: { type: Boolean, default: false },
   mapNoDisponibleAt: { type: Date, default: null },
+  // Trayecto calculado entre terminales (ver services/mapsService.js, MAP_VERSION).
+  // Las rutas antiguas no tienen estos campos y se tratan como versión 1.
+  mapVersion: { type: Number, default: null },
+  terminalSalida: {
+    nombre: { type: String },
+    direccion: { type: String },
+    lat: { type: Number },
+    lng: { type: Number }
+  },
+  terminalLlegada: {
+    nombre: { type: String },
+    direccion: { type: String },
+    lat: { type: Number },
+    lng: { type: Number }
+  },
   createdAt: { type: Date, default: Date.now }
 });
 

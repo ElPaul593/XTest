@@ -3,12 +3,40 @@ import { GoogleMap, Marker, Polyline, useJsApiLoader } from '@react-google-maps/
 
 const libraries = ['geometry'];
 
-const mapContainerStyle = {
+const mapContainerStyle = (height) => ({
   width: '100%',
-  height: '420px',
+  height: typeof height === 'number' ? `${height}px` : height,
   borderRadius: '18px',
   overflow: 'hidden'
-};
+});
+
+/** Leyenda de los terminales: dónde subir (A) y dónde se baja (B). */
+function TerminalesLeyenda({ origen, destino, terminales }) {
+  const salida = terminales?.salida;
+  const llegada = terminales?.llegada;
+  return (
+    <div className="route-map-terminales">
+      <div className="route-map-terminal">
+        <span className="route-map-terminal__pin route-map-terminal__pin--a" aria-hidden="true">A</span>
+        <div>
+          <span className="route-map-terminal__rol">Sales de {origen}</span>
+          <strong>{salida?.nombre || origen}</strong>
+          {salida?.direccion && <small>{salida.direccion}</small>}
+        </div>
+      </div>
+      <div className="route-map-terminal">
+        <span className="route-map-terminal__pin route-map-terminal__pin--b" aria-hidden="true">B</span>
+        <div>
+          <span className="route-map-terminal__rol">Llegas a {destino}</span>
+          <strong>{llegada?.nombre || destino}</strong>
+          {llegada?.direccion && <small>{llegada.direccion}</small>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const puntoValido = (p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lng);
 
 const defaultCenter = {
   lat: -1.831239,
@@ -124,7 +152,10 @@ export default function RouteMap({
   destino,
   polyline,
   fechaSalida,
-  fechaLlegadaEstimada
+  fechaLlegadaEstimada,
+  terminales = null,
+  height = 420,
+  mostrarResumen = true
 }) {
   const mapRef = useRef(null);
   const [decodedPath, setDecodedPath] = useState([]);
@@ -192,45 +223,54 @@ export default function RouteMap({
     mapRef.current.fitBounds(bounds, 80);
   }, [decodedPath, isLoaded]);
 
+  // Sin mapa (sin key, sin trayecto o cargando) los terminales se siguen
+  // mostrando: lo importante para el pasajero es dónde presentarse.
+  const leyenda = <TerminalesLeyenda origen={origen} destino={destino} terminales={terminales} />;
+
   if (loadError || !apiKey) {
     return (
-      <div className="route-map-fallback">
-        No se pudo cargar Google Maps. Verifica la key restringida por dominio.
+      <div className="route-map-shell">
+        {leyenda}
+        <div className="route-map-fallback">
+          No se pudo cargar Google Maps. Verifica la key restringida por dominio.
+        </div>
       </div>
     );
   }
 
   if (mapFallback) {
     return (
-      <div className="route-map-fallback">
-        No hay datos de mapa disponibles para esta ruta.
+      <div className="route-map-shell">
+        {leyenda}
+        <div className="route-map-fallback">
+          No hay datos de mapa disponibles para esta ruta.
+        </div>
       </div>
     );
   }
 
   if (!isLoaded) {
-    return <div className="route-map-fallback">Cargando mapa...</div>;
+    return (
+      <div className="route-map-shell">
+        {leyenda}
+        <div className="route-map-fallback">Cargando mapa...</div>
+      </div>
+    );
   }
 
-  const originMarker = decodedPath[0];
-  const destinationMarker = decodedPath[decodedPath.length - 1];
+  // Los marcadores van en el terminal (coordenadas que guardó el backend al
+  // calcular el trayecto); si aún no las hay, en los extremos del trayecto.
+  const originMarker = puntoValido(terminales?.salida) ? { lat: terminales.salida.lat, lng: terminales.salida.lng } : decodedPath[0];
+  const destinationMarker = puntoValido(terminales?.llegada)
+    ? { lat: terminales.llegada.lat, lng: terminales.llegada.lng }
+    : decodedPath[decodedPath.length - 1];
 
   return (
     <div className="route-map-shell">
-      <div className="route-map-summary">
-        <div>
-          <strong>{origen}</strong>
-          <span>Origen</span>
-        </div>
-        <div className="route-map-arrow">→</div>
-        <div>
-          <strong>{destino}</strong>
-          <span>Destino</span>
-        </div>
-      </div>
+      {mostrarResumen && leyenda}
 
       <GoogleMap
-        mapContainerStyle={mapContainerStyle}
+        mapContainerStyle={mapContainerStyle(height)}
         center={originMarker || defaultCenter}
         zoom={8}
         options={{
@@ -259,6 +299,7 @@ export default function RouteMap({
         {originMarker && (
           <Marker
             position={originMarker}
+            title={`Salida: ${terminales?.salida?.nombre || origen}`}
             label={{ text: 'A', color: '#ffffff', fontWeight: '700' }}
             icon={{
               path: window.google.maps.SymbolPath.CIRCLE,
@@ -274,6 +315,7 @@ export default function RouteMap({
         {destinationMarker && (
           <Marker
             position={destinationMarker}
+            title={`Llegada: ${terminales?.llegada?.nombre || destino}`}
             label={{ text: 'B', color: '#ffffff', fontWeight: '700' }}
             icon={{
               path: window.google.maps.SymbolPath.CIRCLE,

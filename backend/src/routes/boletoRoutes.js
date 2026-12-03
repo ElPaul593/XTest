@@ -38,6 +38,44 @@ router.get('/', authenticateToken, requireAdminAccess, boletoController.getAll);
 
 /**
  * @swagger
+ * /api/boletos/admin:
+ *   get:
+ *     summary: Boletos vendidos (reservas con QR) para el panel de administración
+ *     description: >
+ *       Cada fila es el boleto que tiene el pasajero: viaje, asientos, importe,
+ *       estado (ACTIVO, ABORDADO, CANCELADO) y quién lo verificó. Incluye un
+ *       resumen con totales y el contenido del QR para mostrarlo o reimprimirlo.
+ *     tags: [Boletos]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: q
+ *         schema: { type: string }
+ *         description: Pasajero, documento, correo, ciudad o código del boleto
+ *       - in: query
+ *         name: estado
+ *         schema: { type: string, enum: [activo, abordado, cancelado] }
+ *       - in: query
+ *         name: fecha
+ *         schema: { type: string, format: date }
+ *       - in: query
+ *         name: rutaId
+ *         schema: { type: string }
+ *       - in: query
+ *         name: page
+ *         schema: { type: integer }
+ *       - in: query
+ *         name: limit
+ *         schema: { type: integer }
+ *     responses:
+ *       200:
+ *         description: Boletos y resumen
+ */
+router.get('/admin', authenticateToken, requireAdminAccess, boletoController.listarAdmin);
+
+/**
+ * @swagger
  * /api/boletos:
  *   post:
  *     summary: Crear un nuevo boleto

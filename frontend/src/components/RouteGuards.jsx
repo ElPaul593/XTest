@@ -38,10 +38,9 @@ export function AdminRoute({ children }) {
  * Requiere rol agente, verificador o admin. Sin sesión -> /login; con sesión
  * sin permiso -> /dashboard.
  *
- * Agente y Admin ven el panel completo (escaneo QR + control de abordaje);
- * Verificador ve la misma pantalla en modo solo lectura (rutas y ocupación),
- * sin poder verificar boletos ni marcar abordaje — eso lo decide `Agente.jsx`
- * mirando el rol, no este guard.
+ * Los tres roles ven el panel completo: escaneo del QR, estado del bus y
+ * control de abordaje. El Verificador es el personal del terminal que escanea
+ * los boletos de los pasajeros.
  */
 export function AgenteRoute({ children }) {
   if (!isAuthenticated()) return <Navigate to="/login" replace />;

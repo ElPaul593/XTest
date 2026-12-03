@@ -20,8 +20,13 @@ const Pago = require('../models/pagoModel');
 const selectNoPassword = '-password';
 
 
-exports.findAll = async ({ page, limit, search, estado } = {}) => {
+exports.findAll = async ({ page, limit, search, estado, role } = {}) => {
   const query = {};
+  // Filtro por rol (uno o varios separados por coma), p. ej. VERIFICADOR,AGENTE.
+  if (role) {
+    const roles = String(role).split(',').map((r) => r.trim().toUpperCase()).filter((r) => ['ADMIN', 'USER', 'AGENTE', 'VERIFICADOR'].includes(r));
+    if (roles.length) query.role = { $in: roles };
+  }
   if (search) {
     const safe = String(search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const rx = new RegExp(safe, 'i');

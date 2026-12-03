@@ -22,6 +22,18 @@ const getAuthToken = () => {
   return localStorage.getItem('token');
 };
 
+/**
+ * Mensaje legible de un error del API. El manejador de errores del backend a
+ * veces envía `error` como objeto y el texto en `message`; usar `error` a
+ * secas mostraba "[object Object]" en el panel.
+ */
+function mensajeApi(err) {
+  const data = err?.response?.data;
+  if (typeof data?.error === 'string' && data.error) return data.error;
+  if (typeof data?.message === 'string' && data.message) return data.message;
+  return err?.message || '';
+}
+
 // Función para configurar headers con token
 const getAuthHeaders = () => {
   const token = getAuthToken();
@@ -37,6 +49,8 @@ export async function listUsers(params = {}) {
     // Filtro por estado de cuenta: ACTIVO | BLOQUEADO | ELIMINADO.
     // Sin él se listan todas, incluidas las bloqueadas y las dadas de baja.
     if (params.estado) qs.append('estado', params.estado);
+    // Filtro por rol: 'VERIFICADOR' o varios separados por coma.
+    if (params.role) qs.append('role', params.role);
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     const response = await api.get(`/users${suffix}`, {
       headers: getAuthHeaders()
@@ -44,7 +58,7 @@ export async function listUsers(params = {}) {
     // Sin paginación devuelve un array; con paginación devuelve { data, pagination }.
     return response.data;
   } catch (err) {
-    const message = err?.response?.data?.error || err.message || 'Error al obtener usuarios';
+    const message = mensajeApi(err) || 'Error al obtener usuarios';
     throw new Error(message);
   }
 
@@ -55,7 +69,7 @@ export async function getUserCount() {
     const response = await api.get('/users/count');
     return response.data;
   } catch (err) {
-    const message = err?.response?.data?.error || err.message || 'Error al obtener el total de usuarios';
+    const message = mensajeApi(err) || 'Error al obtener el total de usuarios';
     throw new Error(message);
   }
 }
@@ -67,7 +81,7 @@ export async function createUser(userData) {
     });
     return response.data;
   } catch (err) {
-    const message = err?.response?.data?.error || err.message || 'Error al crear usuario';
+    const message = mensajeApi(err) || 'Error al crear usuario';
     throw new Error(message);
   }
 }
@@ -79,7 +93,7 @@ export async function updateUser(id, userData) {
     });
     return response.data;
   } catch (err) {
-    const message = err?.response?.data?.error || err.message || 'Error al actualizar usuario';
+    const message = mensajeApi(err) || 'Error al actualizar usuario';
     throw new Error(message);
   }
 }
@@ -107,7 +121,7 @@ export async function restoreUser(id) {
     });
     return response.data;
   } catch (err) {
-    const message = err?.response?.data?.error || err.message || 'Error al restaurar usuario';
+    const message = mensajeApi(err) || 'Error al restaurar usuario';
     throw new Error(message);
   }
 }
@@ -183,7 +197,7 @@ export async function updateCurrentUser(userData) {
     });
     return response.data;
   } catch (err) {
-    const message = err?.response?.data?.error || err.message || 'Error al actualizar perfil';
+    const message = mensajeApi(err) || 'Error al actualizar perfil';
     throw new Error(message);
   }
 }
@@ -193,7 +207,7 @@ export async function verifyCurrentPassword(password) {
     await api.post('/users/me/verify-password', { password });
     return true;
   } catch (err) {
-    const message = err?.response?.data?.error || err.message || 'No se pudo verificar la contraseña actual';
+    const message = mensajeApi(err) || 'No se pudo verificar la contraseña actual';
     throw new Error(message);
   }
 }

@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { getCurrentUser } from '../services/users';
 import { getRutas } from '../services/rutas';
 import BusSeatSelector from '../components/BusSeatSelector';
+import TripSidePanel from '../components/TripSidePanel';
 import { capturarPago } from '../services/pagos';
 import './SeatBooking.css';
 import { AlertPopup } from '../components/Popup';
@@ -14,6 +15,7 @@ const SeatBooking = () => {
     const [searchParams] = useSearchParams();
     const rutaInicial = searchParams.get('ruta') || '';
     const fechaInicial = searchParams.get('fecha') || '';
+    const horaInicial = searchParams.get('hora') || '';
     const vieneDeCompra = Boolean(rutaInicial && fechaInicial);
     // Al volver de PayPal llegan la orden y cómo terminó
     const ordenPayPal = searchParams.get('orden');
@@ -221,13 +223,18 @@ const SeatBooking = () => {
                         )}
                     </>
                 ) : (
-                    <div className="selector-modal">
+                    <div className="selector-modal seat-booking-layout">
                         <BusSeatSelector
                             rutaId={selectedRuta}
                             fecha={selectedFecha}
                             onClose={() => (vieneDeCompra ? navigate('/boletos') : setShowSelector(false))}
                             onReservationComplete={handleReservationComplete}
                             modoPago
+                        />
+                        <TripSidePanel
+                            rutaId={selectedRuta}
+                            fecha={selectedFecha}
+                            hora={selectedRuta === rutaInicial && selectedFecha === fechaInicial ? horaInicial : ''}
                         />
                     </div>
                 )}

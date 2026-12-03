@@ -43,6 +43,7 @@
 @import './pages/dashboard.css';
 @import './pages/rutas.css';
 @import './pages/lugares-turisticos.css';
+@import './pages/admin-panel.css';
 
 /* 5 · Acabado: glassmorphism y ventanas emergentes */
 @import './components/glass.css';
