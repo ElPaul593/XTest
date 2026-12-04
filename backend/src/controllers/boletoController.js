@@ -1,5 +1,6 @@
 const BoletoService = require('../services/boletoService');
 const BoletoEmailService = require('../services/boletoEmailService');
+const Pago = require('../models/pagoModel');
 const asyncHandler = require('../utils/asyncHandler');
 const { serializeBoleto } = require('../utils/serializers');
 
@@ -31,11 +32,20 @@ exports.create = asyncHandler(async (req, res) => {
 });
 
 exports.reenviarCorreo = asyncHandler(async (req, res) => {
-  const { reservaId } = req.params;
+  const { id: reservaId } = req.params;
   const result = await BoletoEmailService.enviarBoletoPorCorreo(reservaId);
+  if (result.ok) {
+    try {
+      await Pago.updateOne({ reserva: reservaId }, { $set: { boletoEmailEnviado: true } });
+    } catch (error) {
+      console.error(
+        `[boletoController] No se pudo guardar el estado del correo de la reserva ${reservaId} (${error?.name || 'Error'}).`
+      );
+    }
+  }
 
   res.status(result.ok ? 200 : 202).json({
-    data: result,
+    data: { ok: result.ok },
     message: result.ok
       ? 'Boleto enviado por correo correctamente'
       : 'No se pudo enviar el correo del boleto'

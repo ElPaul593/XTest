@@ -1,6 +1,7 @@
 const axios = require('axios');
 const Pago = require('../models/pagoModel');
 const Reserva = require('../models/reservaModel');
+const BoletoEmailService = require('./boletoEmailService');
 const AppError = require('../utils/AppError');
 const { resumirMovimientos } = require('../utils/finanzas');
 const { seatApiUrl, PAGO_REQUEST_TIMEOUT_MS } = require('../config/externalApis');
@@ -85,6 +86,33 @@ async function entregarAsientos(pago) {
   return pago.save();
 }
 
+async function enviarBoletoSiPendiente(pago) {
+  if (!pago.reserva) return { enviado: false };
+  if (pago.boletoEmailEnviado) return { enviado: true };
+
+  let resultado;
+  try {
+    resultado = await BoletoEmailService.enviarBoletoPorCorreo(pago.reserva);
+  } catch (error) {
+    console.error(
+      `[pagoService] No se pudo procesar el correo del boleto para la reserva ${pago.reserva} (${error?.name || 'Error'}).`
+    );
+    return { enviado: false };
+  }
+
+  if (!resultado.ok) return { enviado: false };
+
+  pago.boletoEmailEnviado = true;
+  try {
+    await pago.save();
+  } catch (error) {
+    console.error(
+      `[pagoService] No se pudo guardar el estado del correo de la reserva ${pago.reserva} (${error?.name || 'Error'}).`
+    );
+  }
+  return { enviado: true };
+}
+
 exports.configuracion = () => llamarApi('get', seatApiUrl('checkoutConfiguracion'));
 
 exports.crearOrden = async ({ user, holdIds, origin }) => {
@@ -135,8 +163,17 @@ exports.capturarOrden = async ({ user, orderId }) => {
   pago.estado = 'PAGADO';
   await pago.save();
   await entregarAsientos(pago);
+  const boletoCorreo = await enviarBoletoSiPendiente(pago);
 
-  return { ...resultado, enRevision: false };
+  return {
+    enRevision: false,
+    asientos: pago.asientos,
+    cobro: resultado.cobro
+      ? { moneda: resultado.cobro.moneda, valor: resultado.cobro.valor }
+      : undefined,
+    reservaId: String(pago.reserva),
+    boletoCorreo
+  };
 };
 
 exports.listarPendientes = () => Pago.find({ estado: 'EN_REVISION' })
@@ -161,7 +198,9 @@ exports.aprobar = async (orderId) => {
 
   pago.estado = 'PAGADO';
   await pago.save();
-  return entregarAsientos(pago);
+  await entregarAsientos(pago);
+  await enviarBoletoSiPendiente(pago);
+  return pago;
 };
 
 exports.rechazar = async (orderId, motivo) => {

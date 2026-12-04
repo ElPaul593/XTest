@@ -18,11 +18,12 @@ const { EXTERNAL_API_URL } = require('../config/externalApis');
  *
  * Ahora se prueban, en orden, hasta que uno acepta el mensaje:
  *
- *   1. **API consumidora** (si responde). Es el destino preferido: centraliza las
+ *   1. **API de Brevo** (si está habilitada y configurada).
+ *   2. **API consumidora** (si responde). Es el destino preferido: centraliza las
  *      credenciales fuera de este backend.
- *   2. **SMTP directo** con nodemailer, si hay `EMAIL_HOST`/`EMAIL_USER`/`EMAIL_PASS`.
+ *   3. **SMTP directo** con nodemailer, si hay `EMAIL_HOST`/`EMAIL_USER`/`EMAIL_PASS`.
  *      Es lo que hace falta en producción mientras la API no tenga el endpoint.
- *   3. **Archivo en disco** (solo fuera de producción). Escribe el correo en
+ *   4. **Archivo en disco** (solo fuera de producción). Escribe el correo en
  *      `tmp/correos/` y lo registra en consola. Permite recorrer el flujo completo
  *      —registro, verificación, reseteo— sin ningún proveedor configurado.
  *
@@ -51,6 +52,11 @@ const MAIL_TIMEOUT_MS = Number(process.env.MAIL_API_TIMEOUT_MS || 15000);
 
 const APP_NAME = process.env.APP_NAME || 'CulturalTrip';
 const MAIL_FROM = process.env.MAIL_FROM || process.env.EMAIL_FROM || null;
+const BREVO_ENABLED = String(process.env.BREVO_ENABLED || 'false').toLowerCase() === 'true';
+const BREVO_API_KEY = process.env.BREVO_API_KEY || '';
+const BREVO_SENDER_EMAIL = process.env.BREVO_SENDER_EMAIL || '';
+const BREVO_SENDER_NAME = process.env.BREVO_SENDER_NAME || APP_NAME;
+const BREVO_API_URL = 'https://api.brevo.com/v3/smtp/email';
 
 function buildUrl() {
   const base = String(MAIL_API_URL || '').replace(/\/+$/, '');
@@ -107,7 +113,48 @@ async function enviarPorApi(payload) {
 }
 
 // ---------------------------------------------------------------------------
-// Transporte 2 · SMTP directo
+// Transporte 2 · API transaccional de Brevo
+// ---------------------------------------------------------------------------
+async function enviarPorBrevo({ to, subject, html, text, attachments = [] }) {
+  if (!BREVO_ENABLED) return { ok: false, motivo: 'BREVO_ENABLED=false' };
+  if (!BREVO_API_KEY || !BREVO_SENDER_EMAIL) {
+    return { ok: false, motivo: 'faltan BREVO_API_KEY / BREVO_SENDER_EMAIL' };
+  }
+
+  const body = {
+    sender: { email: BREVO_SENDER_EMAIL, name: BREVO_SENDER_NAME },
+    to: [{ email: to }],
+    subject,
+    htmlContent: html
+  };
+  if (text) body.textContent = text;
+  if (attachments.length > 0) {
+    body.attachment = attachments.map((attachment) => ({
+      name: attachment.filename,
+      content: attachment.contentBase64
+    }));
+  }
+
+  try {
+    const response = await axios.post(BREVO_API_URL, body, {
+      headers: {
+        'api-key': BREVO_API_KEY,
+        'Content-Type': 'application/json',
+        Accept: 'application/json'
+      },
+      timeout: MAIL_TIMEOUT_MS
+    });
+    return { ok: true, id: response?.data?.messageId || null, via: 'brevo-api' };
+  } catch (error) {
+    const detalle = error?.response?.status
+      ? `HTTP ${error.response.status}`
+      : (error.code || 'error de conexión');
+    return { ok: false, motivo: `Brevo API → ${detalle}` };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Transporte 3 · SMTP directo
 // ---------------------------------------------------------------------------
 let transporteSmtp = null;
 
@@ -160,7 +207,7 @@ async function enviarPorSmtp({ to, subject, html, text, from, attachments }) {
 }
 
 // ---------------------------------------------------------------------------
-// Transporte 3 · Archivo en disco (solo desarrollo)
+// Transporte 4 · Archivo en disco (solo desarrollo)
 // ---------------------------------------------------------------------------
 async function enviarADisco({ to, subject, html, meta }) {
   if (EN_PRODUCCION) {
@@ -183,7 +230,6 @@ async function enviarADisco({ to, subject, html, meta }) {
       .filter((u) => u.includes('/api/auth/'));
 
     console.log('\n📧 [mailerService] Correo NO enviado a un proveedor real (modo desarrollo)');
-    console.log(`   Para:    ${to}`);
     console.log(`   Asunto:  ${subject}`);
     console.log(`   Archivo: ${archivo}`);
     enlaces.forEach((u) => console.log(`   Enlace:  ${u}`));
@@ -249,6 +295,7 @@ exports.enviarCorreo = async ({ to, subject, html, text, meta = {}, attachments 
   const intentos = [];
 
   const transportes = [
+    { nombre: 'brevo-api', fn: () => enviarPorBrevo({ to, subject, html, text, attachments }) },
     { nombre: 'api-consumidora', fn: () => enviarPorApi(payload) },
     { nombre: 'smtp', fn: () => enviarPorSmtp({ ...payload, attachments }) },
     { nombre: 'archivo-local', fn: () => enviarADisco(payload) }
@@ -274,7 +321,7 @@ exports.enviarCorreo = async ({ to, subject, html, text, meta = {}, attachments 
   }
 
   const resumen = intentos.map((i) => `${i.nombre}: ${i.motivo}`).join(' | ');
-  console.error(`[mailerService] No se pudo enviar el correo a ${to}. ${resumen}`);
+  console.error(`[mailerService] No se pudo entregar el correo (${meta?.tipo || 'correo'}). ${resumen}`);
 
   return { ok: false, error: 'Ningún transporte de correo disponible', detalle: resumen };
 };
@@ -311,6 +358,11 @@ exports.diagnostico = async () => {
     smtp: {
       configurado: smtpConfigurado,
       host: process.env.EMAIL_HOST || process.env.SMTP_HOST || null
+    },
+    brevo: {
+      habilitado: BREVO_ENABLED,
+      configurado: Boolean(BREVO_API_KEY && BREVO_SENDER_EMAIL),
+      remitente: BREVO_SENDER_EMAIL || null
     },
     archivoLocal: {
       disponible: !EN_PRODUCCION,
