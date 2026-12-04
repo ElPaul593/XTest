@@ -483,7 +483,7 @@
   opacity: 0.6;
 }
 
-.boleto-card {
+.admin-boletos__lista > .boleto-card {
   position: relative;
   display: grid;
   grid-template-columns: 180px minmax(0, 1fr) auto;
@@ -534,7 +534,7 @@
 .boleto-card__estado--cancelado { color: var(--viz-critico); }
 :root[data-theme='light'] .boleto-card__estado--activo { color: #854d0e; }
 
-.boleto-card--cancelado {
+.admin-boletos__lista > .boleto-card--cancelado {
   opacity: 0.72;
 }
 
@@ -621,7 +621,7 @@
 }
 
 @media (max-width: 820px) {
-  .boleto-card {
+  .admin-boletos__lista > .boleto-card {
     grid-template-columns: minmax(0, 1fr);
   }
 
