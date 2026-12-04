@@ -15,7 +15,7 @@ import Icon from './Icon';
  */
 function enlacesPorRol({ admin, agente, verificador }) {
   if ((agente || verificador) && !admin) {
-    return [{ to: '/agente', label: verificador ? 'Rutas y ocupación' : 'Verificar boletos', icon: 'qr' }];
+    return [{ to: '/agente', label: 'Verificar boletos', icon: 'qr' }];
   }
 
   const comunes = [

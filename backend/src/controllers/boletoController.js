@@ -51,3 +51,9 @@ exports.reenviarCorreo = asyncHandler(async (req, res) => {
       : 'No se pudo enviar el correo del boleto'
   });
 });
+
+/** Listado de boletos (reservas) para el panel de administración. */
+exports.listarAdmin = asyncHandler(async (req, res) => {
+  const { q, estado, fecha, rutaId, page, limit } = req.query;
+  res.json(await BoletoService.listarParaAdmin({ q, estado, fecha, rutaId, page, limit }));
+});

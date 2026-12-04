@@ -5,6 +5,7 @@ import AdminBoletos from './admin/AdminBoletos';
 import AdminStats from './admin/AdminStats';
 import AdminLugares from './admin/AdminLugares';
 import AdminFinanzas from './admin/AdminFinanzas';
+import AdminVerificadores from './admin/AdminVerificadores';
 import Icon from '../components/Icon';
 
 const TABS = [
@@ -12,6 +13,7 @@ const TABS = [
   { key: 'rutas', label: 'Rutas', icon: 'route', Comp: AdminRutas },
   { key: 'lugares', label: 'Lugares', icon: 'map', Comp: AdminLugares },
   { key: 'boletos', label: 'Boletos', icon: 'ticket', Comp: AdminBoletos },
+  { key: 'verificadores', label: 'Verificadores', icon: 'qr', Comp: AdminVerificadores },
   { key: 'stats', label: 'Estadísticas', icon: 'chart', Comp: AdminStats },
   { key: 'finanzas', label: 'Finanzas', icon: 'banknote', Comp: AdminFinanzas },
 ];

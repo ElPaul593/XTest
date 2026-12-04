@@ -290,12 +290,21 @@ router.get("/disponibles", asyncHandler(async (req, res) => {
  *     tags: [Asientos]
  */
 router.get("/holds", asyncHandler(async (req, res) => {
+  // Filtros opcionales. Sin ellos se devolvían los bloqueos de TODAS las rutas
+  // y fechas, y el selector de asientos marcaba como "tuyo" el asiento 18 de
+  // este bus porque tenías apartado el 18 de otro viaje (y no se podía
+  // desmarcar, porque ese bloqueo no era de este viaje).
+  const filtros = {};
+  ['rutaId', 'fecha', 'userId'].forEach((clave) => {
+    if (typeof req.query[clave] === 'string' && req.query[clave].trim()) filtros[clave] = req.query[clave].trim();
+  });
+
   try {
-    const response = await axios.get(seatApiUrl('holds'), { timeout: TIMEOUT });
+    const response = await axios.get(seatApiUrl('holds'), { params: filtros, timeout: TIMEOUT });
     return res.json({ ok: true, ...response.data, _source: 'external-api' });
   } catch (error) {
     logFallback('holds', error);
-    const holds = await Hold.find({ expiresAt: { $gt: new Date() } }).lean();
+    const holds = await Hold.find({ ...filtros, expiresAt: { $gt: new Date() } }).lean();
     return res.json({ ok: true, holds, count: holds.length, _isFallback: true });
   }
 }));

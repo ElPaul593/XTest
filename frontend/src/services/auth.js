@@ -2,7 +2,8 @@ import api from './api';
 
 export async function login({ cedula, pasaporte, password }) {
   try {
-    const resp = await api.post('/auth/login', { cedula, pasaporte, password });
+    // 60 s: el backend en Render puede estar despertando (arranque en frío).
+    const resp = await api.post('/auth/login', { cedula, pasaporte, password }, { timeout: 60000 });
     return resp.data;
   } catch (err) {
     
@@ -55,15 +56,22 @@ export async function requestPasswordReset(datos) {
  * Se pide al backend para no duplicar el client id en un `.env` del frontend
  * que podría desincronizarse.
  */
-export async function getGoogleConfig() {
-  try {
-    const resp = await api.get('/auth/google/config');
-    return resp.data;
-  } catch {
-    // Si el backend no responde, el botón simplemente no se muestra: el acceso
-    // con cédula/pasaporte sigue disponible.
-    return { habilitado: false, clientId: null };
+export async function getGoogleConfig({ reintentos = 0 } = {}) {
+  // Tiempo de espera largo: el backend en Render puede tardar ~1 min en
+  // despertar, y con los 8 s por defecto el botón de Google no aparecía en la
+  // primera visita.
+  for (let intento = 0; intento <= reintentos; intento += 1) {
+    try {
+      const resp = await api.get('/auth/google/config', { timeout: 60000 });
+      return resp.data;
+    } catch (err) {
+      // Una respuesta del servidor (4xx/5xx) es definitiva; un fallo de red o
+      // un timeout se reintenta.
+      if (err?.response) return { habilitado: false, clientId: null };
+    }
   }
+  // Si el backend no responde, el acceso con cédula/pasaporte sigue disponible.
+  return { habilitado: false, clientId: null, sinRespuesta: true };
 }
 
 /**
@@ -77,7 +85,7 @@ export async function getGoogleConfig() {
  */
 export async function loginConGoogle(credential) {
   try {
-    const resp = await api.post('/auth/google', { credential });
+    const resp = await api.post('/auth/google', { credential }, { timeout: 60000 });
     return resp.data;
   } catch (err) {
     const message =

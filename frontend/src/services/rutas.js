@@ -67,3 +67,24 @@ export async function deleteRuta(id) {
     throw new Error(err.response?.data?.error || err.message || 'Error al eliminar la ruta');
   }
 }
+
+/** Catálogo de terminales (ciudad → terminal de salida/llegada). */
+export async function getTerminales() {
+  try {
+    const response = await api.get('/rutas/terminales');
+    return Array.isArray(response.data) ? response.data : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Terminal de una ciudad a partir del catálogo cargado. Si la ciudad no está,
+ * su parada principal (mismo criterio que el backend).
+ */
+export function terminalDeCiudad(catalogo, ciudad) {
+  if (!ciudad) return null;
+  const quitarTildes = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+  const encontrado = (catalogo || []).find((t) => quitarTildes(t.ciudad) === quitarTildes(ciudad));
+  return encontrado || { ciudad, nombre: `Parada principal de ${ciudad}`, direccion: `Centro de ${ciudad}`, catalogado: false };
+}

@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { getRutas, getCiudadesRutas, createRuta, updateRuta, deleteRuta } from '../../services/rutas';
+import { getRutas, getCiudadesRutas, createRuta, updateRuta, deleteRuta, getTerminales, terminalDeCiudad } from '../../services/rutas';
 import { ConfirmPopup } from '../../components/Popup';
 import useFeedback from '../../hooks/useFeedback';
 
@@ -12,6 +12,21 @@ const preventNonNumericKeys = (event) => {
 };
 
 const onlyDecimalInput = (value) => value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1');
+
+/**
+ * Importe en dólares: cualquier valor con hasta dos decimales (5.26, 7.4, 12).
+ *
+ * Antes el campo tenía `step="0.5"` y el navegador rechazaba todo lo que no
+ * fuera múltiplo de 0,50 ("The two nearest valid values are 5 and 5.5"). Se
+ * acepta la coma como separador decimal, que es lo habitual al teclear en
+ * Ecuador.
+ */
+const onlyMoneyInput = (value) => {
+  const limpio = String(value).replace(',', '.').replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1');
+  const [entero, decimales] = limpio.split('.');
+  return decimales === undefined ? entero : `${entero}.${decimales.slice(0, 2)}`;
+};
+const redondearCentavos = (value) => Math.round(Number(value) * 100) / 100;
 const onlyIntegerInput = (value) => value.replace(/\D/g, '');
 const PAGE_SIZE = 10;
 
@@ -131,6 +146,9 @@ export default function AdminRutas() {
 
   useEffect(() => { load(); }, [load]);
 
+  const [terminales, setTerminales] = useState([]);
+  useEffect(() => { getTerminales().then(setTerminales); }, []);
+
   useEffect(() => {
     getCiudadesRutas().then(setCiudades).catch(() => setCiudades([]));
   }, []);
@@ -152,7 +170,7 @@ export default function AdminRutas() {
       const payload = {
         from: form.from.trim(),
         to: form.to.trim(),
-        price: Number(form.price),
+        price: redondearCentavos(form.price),
         duration: Number(form.duration),
         horaSalida: form.horaSalida.trim(),
         seats: Number(form.seats) || 40,
@@ -288,7 +306,7 @@ export default function AdminRutas() {
       />
       <div className="dashboard-section admin-rutas-form-section">
         <h2>Nueva ruta</h2>
-        <p style={{ color: '#666', fontSize: '13px', marginTop: 0 }}>Precio en USD (entre 3 y 20). El nombre se genera como "Origen - Destino".</p>
+        <p style={{ color: '#666', fontSize: '13px', marginTop: 0 }}>Precio en USD entre 3 y 20, con los centavos que necesites (por ejemplo 5.26). Es exactamente lo que se cobrará en PayPal por asiento. El nombre se genera como "Origen - Destino".</p>
         <form onSubmit={handleCreate} className="user-form">
           <div className="form-row" style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
             <div className="field">
@@ -307,11 +325,11 @@ export default function AdminRutas() {
             </div>
             <div className="field">
               <label htmlFor="ruta-precio">Precio (USD)</label>
-              <input id="ruta-precio" className="input" type="number" inputMode="decimal" min="3" max="20" step="0.5" value={form.price} onKeyDown={preventNonNumericKeys} onChange={e => setForm({ ...form, price: onlyDecimalInput(e.target.value) })} required />
+              <input id="ruta-precio" className="input" type="number" inputMode="decimal" min="3" max="20" step="0.01" placeholder="Ej. 5.26" value={form.price} onKeyDown={preventNonNumericKeys} onChange={e => setForm({ ...form, price: onlyMoneyInput(e.target.value) })} required />
             </div>
             <div className="field">
               <label htmlFor="ruta-duracion">Duración (horas)</label>
-              <input id="ruta-duracion" className="input" type="number" inputMode="decimal" min="1" max="16" step="0.5" value={form.duration} onKeyDown={preventNonNumericKeys} onChange={e => setForm({ ...form, duration: onlyDecimalInput(e.target.value) })} required />
+              <input id="ruta-duracion" className="input" type="number" inputMode="decimal" min="1" max="16" step="any" placeholder="Ej. 2.25" value={form.duration} onKeyDown={preventNonNumericKeys} onChange={e => setForm({ ...form, duration: onlyDecimalInput(e.target.value) })} required />
             </div>
             <div className="field">
               <label htmlFor="ruta-salida">Hora de salida</label>
@@ -347,6 +365,23 @@ export default function AdminRutas() {
               </div>
               <small>Si agregas salidas programadas, serán las fechas disponibles para comprar esta ruta.</small>
             </div>
+            {(form.from || form.to) && (
+              <div className="admin-terminales" style={{ minWidth: '100%' }} aria-live="polite">
+                {form.from && (
+                  <span className="admin-terminales__item">
+                    <strong>Sale de</strong> {terminalDeCiudad(terminales, form.from)?.nombre}
+                    <small>{terminalDeCiudad(terminales, form.from)?.direccion}</small>
+                  </span>
+                )}
+                {form.from && form.to && <span className="admin-terminales__flecha" aria-hidden="true">→</span>}
+                {form.to && (
+                  <span className="admin-terminales__item">
+                    <strong>Llega a</strong> {terminalDeCiudad(terminales, form.to)?.nombre}
+                    <small>{terminalDeCiudad(terminales, form.to)?.direccion}</small>
+                  </span>
+                )}
+              </div>
+            )}
             <div className="field">
               <label htmlFor="ruta-asientos">Asientos</label>
               <input id="ruta-asientos" className="input" type="number" inputMode="numeric" min="1" max="80" value={form.seats} onKeyDown={preventNonNumericKeys} onChange={e => setForm({ ...form, seats: onlyIntegerInput(e.target.value) })} />

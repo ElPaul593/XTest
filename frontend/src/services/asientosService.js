@@ -74,9 +74,15 @@ export async function createHold({ rutaId, fecha, seatNumber, seatNumbers, compa
  * GET /api/asientos/holds
  * Obtiene lista de holds activos
  */
-export async function getHolds() {
+export async function getHolds({ rutaId, fecha } = {}) {
     try {
-        const response = await axios.get(`${SEAT_API_BASE_URL}/holds`, { timeout: 15000 });
+        // Solo los bloqueos de ESTE viaje. Sin filtro llegaban los de todas las
+        // rutas y fechas, y un asiento apartado en otro viaje se pintaba aquí
+        // como "tuyo" sin poder desmarcarse.
+        const params = {};
+        if (rutaId) params.rutaId = rutaId;
+        if (fecha) params.fecha = fecha;
+        const response = await axios.get(`${SEAT_API_BASE_URL}/holds`, { params, timeout: 15000 });
         return response.data;
     } catch (err) {
         console.error('Error fetching holds:', err);
@@ -180,11 +186,14 @@ export function buildSeatMap({ available, holds = [], total = 40, myUserId }) {
     const availableSet = new Set(availableArray);
     const holdMap = {};
 
-    // Mapear holds por número de asiento
+    // Mapear holds por número de asiento. Si llegan dos del mismo asiento, se
+    // queda el propio (es el único que el usuario puede liberar).
     (holds || []).forEach(h => {
-        if (h && h.asiento) {
-            holdMap[h.asiento] = h;
-        }
+        if (!h || !h.asiento) return;
+        const numero = Number(h.asiento);
+        const previo = holdMap[numero];
+        const esMio = h.userId === myUserId || h.clientId === myUserId;
+        if (!previo || esMio) holdMap[numero] = h;
     });
 
     const seats = [];

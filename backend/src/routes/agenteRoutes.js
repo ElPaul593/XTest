@@ -10,13 +10,11 @@ const { authenticateToken, authorizeRole } = require('../middleware/auth');
  *   description: Verificación de boletos por el Agente de Turismo
  */
 
-// Todas las rutas requieren sesión y rol AGENTE (admin también puede acceder).
-const agenteAccess = [authenticateToken, authorizeRole(['agente', 'admin'])];
-
-// Lectura (rutas y pasajeros) también la puede ver el rol VERIFICADOR: monitorea
-// cómo se van llenando las rutas, pero no puede verificar boletos ni marcar
-// abordaje (esas acciones siguen siendo solo de AGENTE/ADMIN).
-const lecturaAccess = [authenticateToken, authorizeRole(['agente', 'admin', 'verificador'])];
+// El VERIFICADOR es quien está en el terminal escaneando los QR de los
+// pasajeros, así que verifica boletos y controla el abordaje igual que el
+// AGENTE (antes solo podía mirar, y nadie con ese rol podía escanear).
+const agenteAccess = [authenticateToken, authorizeRole(['agente', 'admin', 'verificador'])];
+const lecturaAccess = agenteAccess;
 
 /**
  * @swagger
@@ -53,6 +51,34 @@ router.get('/rutas', ...lecturaAccess, agenteController.getRutas);
  *         description: Pasajeros de la ruta
  */
 router.get('/rutas/:rutaId/pasajeros', ...lecturaAccess, agenteController.getPasajeros);
+
+/**
+ * @swagger
+ * /api/agente/rutas/{rutaId}/viaje:
+ *   get:
+ *     summary: Estado actual del bus de un viaje (ruta + fecha)
+ *     description: >
+ *       Ocupación asiento por asiento (a bordo, falta, apartado, libre),
+ *       pasajeros, cuántos faltan por abordar y hora de salida. Los asientos
+ *       apartados salen de la API de asientos; si no responde, se indica con
+ *       `seatApi: sin_conexion` y el resto se sirve igual desde Mongo.
+ *     tags: [Agente]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: rutaId
+ *         required: true
+ *         schema: { type: string }
+ *       - in: query
+ *         name: fecha
+ *         schema: { type: string, format: date }
+ *         description: Fecha del viaje (por defecto, hoy en Ecuador)
+ *     responses:
+ *       200:
+ *         description: Estado del viaje
+ */
+router.get('/rutas/:rutaId/viaje', ...lecturaAccess, agenteController.getViaje);
 
 /**
  * @swagger

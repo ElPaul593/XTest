@@ -7,10 +7,10 @@ const UserService = require('../services/userService');
 
 exports.getAll = async (req, res) => {
   try {
-    const { page, limit, search, estado } = req.query;
+    const { page, limit, search, estado, role } = req.query;
     // Retrocompatible: sin page/limit devuelve un array; con ellos, { data, pagination }.
     // `estado` es opcional: sin él se listan todas las cuentas (activas, bloqueadas y de baja).
-    const result = await UserService.getAll({ page, limit, search, estado });
+    const result = await UserService.getAll({ page, limit, search, estado, role });
     res.json(result);
   } catch (err) {
     res.status(500).json({ error: err.message });
