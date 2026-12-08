@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
+    "test:e2e:server": "node src/testServer.js",
     "lint": "eslint . --ext .js,.mjs",
     "seed": "node src/scripts/populateData.js",
     "populate": "node src/scripts/populateData.js",
