@@ -409,12 +409,39 @@ const BusSeatSelector = ({ rutaId, fecha, onClose, onReservationComplete, modoPa
             return null;
         }
 
-        const nuevos = (result.holds && result.holds.length
+        const holdIds = Array.isArray(result.holdIds) ? result.holdIds : [result.holdId];
+        const holdsRespuesta = result.holds && result.holds.length
             ? result.holds
-            : (result.holdIds || [result.holdId]).map((holdId, i) => ({ holdId, asiento: (result.asientos || pickedList)[i] }))
-        ).map(h => ({
+            : holdIds.map((holdId, i) => ({ holdId, asiento: (result.asientos || pickedList)[i] }));
+        const asientosEsperados = new Set([...myHolds.map((hold) => Number(hold.asiento)), ...pickedList]);
+        const asientosRecibidos = holdsRespuesta.map((hold) => Number(hold.asiento));
+        const recibidosUnicos = new Set(asientosRecibidos);
+        const seleccionCompleta = pickedList.every((asiento) => recibidosUnicos.has(asiento));
+        const respuestaValida = seleccionCompleta
+            && recibidosUnicos.size === asientosRecibidos.length
+            && holdsRespuesta.every((hold, index) => (
+                Number.isInteger(asientosRecibidos[index])
+                && asientosEsperados.has(asientosRecibidos[index])
+                && Boolean(hold.holdId)
+            ));
+
+        if (!respuestaValida) {
+            const idsExistentes = new Set(myHolds.map((hold) => hold.holdId));
+            const idsNuevos = holdsRespuesta
+                .map((hold) => hold.holdId)
+                .filter((holdId) => holdId && !idsExistentes.has(holdId));
+            const liberacion = idsNuevos.length ? await deleteHold({ holdIds: idsNuevos }) : null;
+            const mensaje = 'La API devolvió asientos distintos a los seleccionados. Se detuvo la reserva; vuelve a actualizar el mapa.';
+            setError(liberacion?.ok
+                ? mensaje
+                : `${mensaje} No se pudo confirmar la liberación del bloqueo temporal; espera a que expire.`);
+            await loadSeats({ silent: true });
+            return null;
+        }
+
+        const nuevos = holdsRespuesta.map(h => ({
             holdId: h.holdId,
-            asiento: h.asiento,
+            asiento: Number(h.asiento),
             rutaId: normalizedRutaId,
             fecha: String(fecha),
             expiresAt: result.expiresAt,
@@ -447,7 +474,10 @@ const BusSeatSelector = ({ rutaId, fecha, onClose, onReservationComplete, modoPa
         try {
             const holds = await reserveSelected();
             if (!holds) return;
-            const orden = await crearOrdenPago(holds.map((hold) => hold.holdId));
+            const orden = await crearOrdenPago(
+                holds.map((hold) => hold.holdId),
+                holds.map((hold) => hold.asiento)
+            );
             window.location.assign(orden.approvalUrl);
         } catch (err) {
             setError(err.message);

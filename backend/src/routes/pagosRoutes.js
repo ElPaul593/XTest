@@ -10,12 +10,20 @@ router.get('/configuracion', asyncHandler(async (req, res) => {
 }));
 
 router.post('/crear-orden', authenticateToken, asyncHandler(async (req, res) => {
-  const { holdIds } = req.body;
-  if (!Array.isArray(holdIds) || holdIds.length === 0) {
-    return res.status(400).json({ ok: false, error: 'Selecciona al menos un asiento' });
+  const { holdIds, seatNumbers } = req.body;
+  if (!Array.isArray(holdIds) || holdIds.length === 0
+    || !Array.isArray(seatNumbers) || seatNumbers.length !== holdIds.length
+    || seatNumbers.some((seat) => !Number.isInteger(Number(seat)) || Number(seat) < 1)
+    || new Set(seatNumbers.map(Number)).size !== seatNumbers.length) {
+    return res.status(400).json({ ok: false, error: 'Los asientos seleccionados no coinciden con los bloqueos temporales' });
   }
 
-  const orden = await PagoService.crearOrden({ user: req.user, holdIds, origin: req.headers.origin });
+  const orden = await PagoService.crearOrden({
+    user: req.user,
+    holdIds,
+    seatNumbers: seatNumbers.map(Number),
+    origin: req.headers.origin
+  });
   return res.status(201).json(orden);
 }));
 

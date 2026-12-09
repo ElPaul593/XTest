@@ -115,24 +115,51 @@ async function enviarBoletoSiPendiente(pago) {
 
 exports.configuracion = () => llamarApi('get', seatApiUrl('checkoutConfiguracion'));
 
-exports.crearOrden = async ({ user, holdIds, origin }) => {
+function normalizarListaAsientos(asientos) {
+  if (!Array.isArray(asientos)) return [];
+  return asientos.map(Number);
+}
+
+function mismosAsientos(primero, segundo) {
+  if (primero.length !== segundo.length) return false;
+  const a = [...primero].sort((x, y) => x - y);
+  const b = [...segundo].sort((x, y) => x - y);
+  return a.every((asiento, index) => asiento === b[index]);
+}
+
+exports.crearOrden = async ({ user, holdIds, seatNumbers, origin }) => {
+  const asientosEsperados = normalizarListaAsientos(seatNumbers);
+  if (!Array.isArray(holdIds) || holdIds.length === 0
+    || asientosEsperados.length !== holdIds.length
+    || asientosEsperados.some((asiento) => !Number.isInteger(asiento) || asiento < 1)
+    || new Set(asientosEsperados).size !== asientosEsperados.length) {
+    throw new AppError('Los asientos seleccionados no coinciden con los bloqueos temporales.', 400);
+  }
+
   const destino = origin ? `${origin}/seat-booking` : undefined;
   const orden = await llamarApi('post', seatApiUrl('checkoutCrearOrden'), {
     data: { holdIds, userId: String(user._id), returnUrl: destino, cancelUrl: destino }
   });
+  const asientosDevueltos = normalizarListaAsientos(orden.asientos);
+  if (!mismosAsientos(asientosEsperados, asientosDevueltos)) {
+    throw new AppError(
+      'La API de pagos devolvió asientos distintos a los seleccionados. No se inició el pago; vuelve a seleccionar los asientos.',
+      409
+    );
+  }
 
   await Pago.create({
     orderId: orden.orderId,
     user: user._id,
     ruta: orden.rutaId,
     fecha: orden.fecha,
-    asientos: orden.asientos,
+    asientos: asientosEsperados,
     moneda: orden.cobro?.moneda || 'USD',
     total: Number(orden.cobro?.valor) || orden.pricing?.total || 0,
     pricing: orden.pricing
   });
 
-  return orden;
+  return { ...orden, asientos: asientosEsperados };
 };
 
 exports.capturarOrden = async ({ user, orderId }) => {

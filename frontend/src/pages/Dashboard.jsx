@@ -401,7 +401,7 @@ export default function Dashboard() {
                       <span className="label">Asiento(s):</span>
                       <span className="value">
                         {Array.isArray(reserva.seatNumbers) && reserva.seatNumbers.length > 0
-                          ? reserva.seatNumbers.join(', ')
+                          ? [...new Set(reserva.seatNumbers)].join(', ')
                           : `#${reserva.seatNumber}`}
                       </span>
                     </div>

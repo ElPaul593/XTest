@@ -1,5 +1,6 @@
 jest.mock('axios', () => jest.fn());
 jest.mock('../../models/pagoModel', () => ({
+  create: jest.fn(),
   findOne: jest.fn(),
   find: jest.fn(),
   aggregate: jest.fn(),
@@ -24,6 +25,52 @@ const Pago = require('../../models/pagoModel');
 const Reserva = require('../../models/reservaModel');
 const BoletoEmailService = require('../../services/boletoEmailService');
 const PagoService = require('../../services/pagoService');
+
+describe('PagoService.crearOrden', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  test('rechaza la orden cuando el checkout devuelve asientos distintos a los seleccionados', async () => {
+    axios.mockResolvedValue({ data: {
+      orderId: 'ORDER-123',
+      rutaId: 'ruta-1',
+      fecha: '2026-12-10',
+      asientos: [40, 40]
+    } });
+
+    await expect(PagoService.crearOrden({
+      user: { _id: 'user-123' },
+      holdIds: ['hold-14'],
+      seatNumbers: [14]
+    })).rejects.toMatchObject({
+      statusCode: 409,
+      message: expect.stringContaining('asientos distintos')
+    });
+
+    expect(Pago.create).not.toHaveBeenCalled();
+  });
+
+  test('guarda los asientos seleccionados cuando coinciden con la respuesta del checkout', async () => {
+    axios.mockResolvedValue({ data: {
+      orderId: 'ORDER-123',
+      rutaId: 'ruta-1',
+      fecha: '2026-12-10',
+      asientos: [18, 14],
+      cobro: { moneda: 'USD', valor: '25.00' }
+    } });
+    Pago.create.mockResolvedValue({});
+
+    const orden = await PagoService.crearOrden({
+      user: { _id: 'user-123' },
+      holdIds: ['hold-14', 'hold-18'],
+      seatNumbers: [14, 18]
+    });
+
+    expect(Pago.create).toHaveBeenCalledWith(expect.objectContaining({ asientos: [14, 18] }));
+    expect(orden.asientos).toEqual([14, 18]);
+  });
+});
 
 describe('PagoService.aprobar', () => {
   const pagoPendiente = () => ({
