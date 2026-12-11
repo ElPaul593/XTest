@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getUserReservations, cancelReserva, createMultiSeatReserva } from '../services/reservas';
+import { reenviarBoletoCorreo } from '../services/boletos';
 import { getRutas } from '../services/rutas';
 import BusSeatSelector from '../components/BusSeatSelector';
 import BoletoQR from '../components/BoletoQR';
@@ -31,6 +32,7 @@ export default function Dashboard() {
   const [isQuickReservation, setIsQuickReservation] = useState(false);
   const [changingSeatFor, setChangingSeatFor] = useState(null);
   const [qrReserva, setQrReserva] = useState(null);
+  const [reenviandoBoletoId, setReenviandoBoletoId] = useState(null);
 
   // Cancelación de reserva pendiente de confirmar: { reserva, enCurso, error }
   const [cancelacion, setCancelacion] = useState(null);
@@ -90,6 +92,25 @@ export default function Dashboard() {
       mostrarExito('La reserva ha quedado cancelada y el asiento vuelve a estar disponible.', 'Reserva cancelada');
     } catch (err) {
       setCancelacion((prev) => ({ ...prev, enCurso: false, error: err.message }));
+    }
+  };
+
+  const handleReenviarBoletoReserva = async (reserva) => {
+    const reservaId = reserva._id || reserva.id;
+    if (!reservaId || reenviandoBoletoId) return;
+
+    setReenviandoBoletoId(String(reservaId));
+    try {
+      const response = await reenviarBoletoCorreo(reservaId);
+      if (response.data?.ok) {
+        mostrarExito('El boleto fue enviado al correo asociado a tu cuenta.', 'Boleto enviado');
+      } else {
+        mostrarError('No se pudo enviar el boleto. Inténtalo nuevamente más tarde.', 'Error de envío');
+      }
+    } catch {
+      mostrarError('No se pudo enviar el boleto. Inténtalo nuevamente más tarde.', 'Error de envío');
+    } finally {
+      setReenviandoBoletoId(null);
     }
   };
 
@@ -380,7 +401,7 @@ export default function Dashboard() {
                       <span className="label">Asiento(s):</span>
                       <span className="value">
                         {Array.isArray(reserva.seatNumbers) && reserva.seatNumbers.length > 0
-                          ? reserva.seatNumbers.join(', ')
+                          ? [...new Set(reserva.seatNumbers)].join(', ')
                           : `#${reserva.seatNumber}`}
                       </span>
                     </div>
@@ -415,6 +436,17 @@ export default function Dashboard() {
                       style={{ marginTop: '10px' }}
                     >
                       <Icon name="qr" size={16} /> Ver QR
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => handleReenviarBoletoReserva(reserva)}
+                      disabled={reenviandoBoletoId === String(reserva._id || reserva.id)}
+                      style={{ marginTop: '10px' }}
+                    >
+                      {reenviandoBoletoId === String(reserva._id || reserva.id)
+                        ? 'Enviando boleto...'
+                        : 'Reenviar boleto por correo'}
                     </button>
                     <button
                       type="button"

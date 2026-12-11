@@ -30,7 +30,20 @@ exports.contarPorEstado = async () => UserRepo.countByEstado();
  * Devuelve el usuario sin el campo password.
  */
 exports.create = async (data) => {
-  const user = await AuthService.createUserAccount({ ...data, role: data.role || 'USER' });
+  let user = await AuthService.createUserAccount({ ...data, role: data.role || 'USER' });
+
+  // Las cuentas de personal (verificador, agente, admin) las crea el
+  // administrador: su correo no pasa por el enlace de verificación, y no deben
+  // quedarse fuera si REQUIRE_EMAIL_VERIFIED está activo.
+  const rolCreado = String(user.role || '').toUpperCase();
+  if (['ADMIN', 'AGENTE', 'VERIFICADOR'].includes(rolCreado)) {
+    const extra = { emailVerificado: true, emailVerificadoEn: new Date() };
+    if (Array.isArray(data.assignedRutas) && ['AGENTE', 'VERIFICADOR'].includes(rolCreado)) {
+      extra.assignedRutas = data.assignedRutas.filter(Boolean);
+    }
+    user = (await UserRepo.updateById(user._id, extra)) || user;
+  }
+
   const obj = user.toObject ? user.toObject() : user;
   const { password, __v, ...clean } = obj;
   return clean;
@@ -73,7 +86,9 @@ exports.update = async (id, data = {}, { allowRole = false } = {}) => {
 
   if (allowRole && data.role !== undefined) {
     const normalized = String(data.role).toUpperCase();
-    if (['ADMIN', 'USER', 'AGENTE'].includes(normalized)) {
+    // VERIFICADOR faltaba en esta lista: el panel lo ofrecía, Joi lo aceptaba y
+    // aquí se descartaba sin avisar, así que el rol nunca llegaba a guardarse.
+    if (['ADMIN', 'USER', 'AGENTE', 'VERIFICADOR'].includes(normalized)) {
       update.role = normalized;
     }
   }

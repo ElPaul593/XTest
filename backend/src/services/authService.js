@@ -118,7 +118,9 @@ exports.createUserAccount = async ({ cedula, pasaporte, email, nombre, apellido,
   const preferenciasLimpias = normalizePreferencias(preferencias);
 
   const normalizedRole = String(role || 'USER').toUpperCase();
-  const assignedRole = ['ADMIN', 'AGENTE', 'USER'].includes(normalizedRole) ? normalizedRole : 'USER';
+  // VERIFICADOR se añadió aquí: sin él, crear un verificador desde el panel
+  // dejaba la cuenta como USER.
+  const assignedRole = ['ADMIN', 'AGENTE', 'VERIFICADOR', 'USER'].includes(normalizedRole) ? normalizedRole : 'USER';
   const paisSeleccionado = paisOrigen ? String(paisOrigen).trim() : '';
   const pasaporteLimpio = pasaporte ? String(pasaporte).trim() : '';
 

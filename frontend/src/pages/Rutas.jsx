@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { getCurrentUser } from '../services/users';
 import {
@@ -8,7 +8,8 @@ import {
 } from '../constants/provincias';
 import { getRutas, getRutaById } from '../services/rutas';
 import TripPlanner from '../components/TripPlanner';
-import RouteMap from '../components/RouteMap';
+import RoutePreview from '../components/RoutePreview';
+import Icon from '../components/Icon';
 
 function combineDateAndTime(fecha, horaSalida) {
   if (!fecha || !horaSalida) return null;
@@ -43,14 +44,6 @@ function parseDurationToMinutes(duration) {
   if (unit.startsWith('h')) return value * 60;
   if (unit.startsWith('m')) return value;
   return null;
-}
-
-function formatDateTime(date) {
-  if (!date) return null;
-  return new Intl.DateTimeFormat('es-EC', {
-    dateStyle: 'medium',
-    timeStyle: 'short'
-  }).format(date);
 }
 
 function getRouteDurationMinutes(ruta) {
@@ -118,6 +111,11 @@ export default function Rutas() {
   const [loadingRutas, setLoadingRutas] = useState(true);
   const [errorRutas, setErrorRutas] = useState(false);
   const [loadingMapaId, setLoadingMapaId] = useState(null);
+  // Ruta cuyo trayecto se muestra AL LADO de la lista (antes, en una ventana
+  // emergente que tapaba los resultados).
+  const [rutaFoco, setRutaFoco] = useState(null);
+  const [salidaFoco, setSalidaFoco] = useState(null);
+  const pedidoFoco = useRef(0);
   const [provinciaOrigen, setProvinciaOrigen] = useState('');
   const [provinciaUsuario, setProvinciaUsuario] = useState('');
   const [provinciaDestino, setProvinciaDestino] = useState('');
@@ -126,7 +124,6 @@ export default function Rutas() {
   const [rutasBase, setRutasBase] = useState([]);
   const [ciudadOrigen, setCiudadOrigen] = useState('');
   const [ciudadDestino, setCiudadDestino] = useState(destinoInicial);
-  const [rutaMapaSeleccionada, setRutaMapaSeleccionada] = useState(null);
   const [fechaViajeMapa, setFechaViajeMapa] = useState(hoyLocal());
   const [salidaPorRuta, setSalidaPorRuta] = useState({});
   const navigate = useNavigate();
@@ -183,6 +180,7 @@ export default function Rutas() {
       : [],
     duracionEstimada: ruta.duracionEstimada || null,
     polyline: ruta.polyline || null,
+    terminales: ruta.terminales || null,
     mapNoDisponible: ruta.mapNoDisponible || false,
     mapError: ruta.mapError || null,
     empresa: 'Varias empresas'
@@ -237,34 +235,79 @@ export default function Rutas() {
     if (provincia && !provinciaOrigen) setPasoActivo('origen');
   };
 
-  const abrirMapaRuta = async (ruta, salida = null) => {
+  /** Salida elegida en una fila (o la primera disponible). */
+  const salidaDeRuta = (ruta) => {
+    const salidas = ruta.salidas.length
+      ? ruta.salidas
+      : [{ fecha: fechaViajeMapa, horaSalida: ruta.horaSalida }];
+    return salidas.find((item) => item.fecha === salidaPorRuta[ruta.id]) || salidas[0];
+  };
+
+  /**
+   * Muestra el trayecto de una ruta en el panel lateral.
+   *
+   * Se pinta al instante con los datos de la lista y después se completa con la
+   * ruta fresca del backend, que trae el trayecto entre terminales (Quitumbe en
+   * Quito). `pedidoFoco` evita que una respuesta lenta pise a una más nueva si
+   * el usuario cambia de ruta rápido.
+   */
+  const enfocarRuta = async (ruta, salida = null) => {
     const rutaId = ruta.id || ruta._id;
+    const pedido = ++pedidoFoco.current;
+    setRutaFoco(ruta);
+    setSalidaFoco(salida || salidaDeRuta(ruta));
     setLoadingMapaId(rutaId);
     try {
       const freshRuta = await getRutaById(rutaId);
-      const rutaFormateada = formatearObjRuta(freshRuta);
-      if (salida) {
-        rutaFormateada.fechaSalida = salida.fecha;
-        rutaFormateada.horaSalida = salida.horaSalida;
-      }
-      setRutaMapaSeleccionada(rutaFormateada);
-      if (salida?.fecha) setFechaViajeMapa(salida.fecha);
+      if (pedido !== pedidoFoco.current) return;
+      setRutaFoco({ ...formatearObjRuta(freshRuta), salidas: ruta.salidas });
     } catch (err) {
       console.error('Error al obtener datos frescos de la ruta:', err);
-      setRutaMapaSeleccionada(salida ? { ...ruta, fechaSalida: salida.fecha, horaSalida: salida.horaSalida } : ruta);
-      if (salida?.fecha) setFechaViajeMapa(salida.fecha);
     } finally {
-      setLoadingMapaId(null);
+      if (pedido === pedidoFoco.current) setLoadingMapaId(null);
     }
   };
 
-  const fechaSalidaReal = rutaMapaSeleccionada
-    ? combineDateAndTime(fechaViajeMapa, rutaMapaSeleccionada.horaSalida || '08:00')
+  const fechaSalidaReal = rutaFoco && salidaFoco
+    ? combineDateAndTime(salidaFoco.fecha || fechaViajeMapa, salidaFoco.horaSalida || rutaFoco.horaSalida || '08:00')
     : null;
 
-  const fechaLlegadaReal = fechaSalidaReal && rutaMapaSeleccionada
-    ? new Date(fechaSalidaReal.getTime() + (getRouteDurationMinutes(rutaMapaSeleccionada) || 0) * 60 * 1000)
+  const fechaLlegadaReal = fechaSalidaReal && rutaFoco
+    ? new Date(fechaSalidaReal.getTime() + (getRouteDurationMinutes(rutaFoco) || 0) * 60 * 1000)
     : null;
+
+  // Con origen y destino ya elegidos (provincias o ciudades), el trayecto de la
+  // primera ruta aparece solo: el usuario ve el mapa sin tener que buscarlo. Si
+  // la ruta enfocada deja de estar en la lista, se quita.
+  const busquedaConcreta = (modo === 'mapa' && provinciaOrigen && provinciaDestino) || (ciudadOrigen && ciudadDestino);
+  useEffect(() => {
+    if (rutaFoco && !rutasMostradas.some((r) => r.id === rutaFoco.id)) {
+      setRutaFoco(null);
+      setSalidaFoco(null);
+      return;
+    }
+    if (!rutaFoco && busquedaConcreta && rutasMostradas.length > 0) {
+      enfocarRuta(rutasMostradas[0]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rutasMostradas, busquedaConcreta]);
+
+  const irAElegirAsientos = (ruta, salida) => {
+    if (!salida?.fecha) return;
+    navigate(`/seat-booking?ruta=${encodeURIComponent(ruta.id)}&fecha=${encodeURIComponent(salida.fecha)}&hora=${encodeURIComponent(salida.horaSalida)}`);
+  };
+
+  const panelTrayecto = rutaFoco ? (
+    <RoutePreview
+      ruta={rutaFoco}
+      salida={salidaFoco}
+      cargando={loadingMapaId === rutaFoco.id && !rutaFoco.terminales}
+      fechaSalida={fechaSalidaReal}
+      fechaLlegada={fechaLlegadaReal}
+      onElegir={() => irAElegirAsientos(rutaFoco, salidaFoco)}
+      onCerrar={modo === 'mapa' ? () => { pedidoFoco.current += 1; setRutaFoco(null); setSalidaFoco(null); } : null}
+    />
+  ) : null;
 
   if (!token) {
     return null;
@@ -332,61 +375,72 @@ export default function Rutas() {
       )}
 
       <div className="rutas-resultados__lista">
-        {rutasMostradas.map((ruta) => (
-          <article key={ruta.id} className="ruta-fila">
-            {(() => {
-              const salidas = ruta.salidas.length
-                ? ruta.salidas
-                : [{ fecha: fechaViajeMapa, horaSalida: ruta.horaSalida }];
-              const salida = salidas.find((item) => item.fecha === salidaPorRuta[ruta.id]) || salidas[0];
-              return (
-                <>
-            <div className="ruta-fila__info">
-              <strong>{ruta.origen} → {ruta.destino}</strong>
-              <span>
-                {ruta.salidas.length ? (
-                  <label>
-                    Salida:{' '}
-                    <select
-                      value={salida.fecha}
-                      onChange={(event) => setSalidaPorRuta((current) => ({ ...current, [ruta.id]: event.target.value }))}
-                      aria-label={`Salida de ${ruta.origen} a ${ruta.destino}`}
-                    >
-                      {salidas.map((item) => <option key={`${item.fecha}-${item.horaSalida}`} value={item.fecha}>{item.fecha} · {item.horaSalida}</option>)}
-                    </select>
-                  </label>
-                ) : `${salida.fecha} · ${salida.horaSalida}`} · {ruta.duracion} · {ruta.asientos} asientos
-              </span>
-              <span className="ruta-fila__enlaces">
-                <Link to={`/destino?ciudad=${encodeURIComponent(ruta.destino)}`}>Hoteles y lugares</Link>
-                <Link to={`/recomendados?ciudad=${encodeURIComponent(ruta.destino)}`}>Recomendados</Link>
-              </span>
-            </div>
-            <span className="ruta-fila__precio">{ruta.precio}</span>
-            <div className="ruta-fila__acciones">
-              <button
-                type="button"
-                className="ruta-fila__btn ruta-fila__btn--principal"
-                disabled={!salida?.fecha}
-                title={salida?.fecha ? undefined : 'Esta ruta no tiene una salida programada'}
-                onClick={() => navigate(`/seat-booking?ruta=${encodeURIComponent(ruta.id)}&fecha=${encodeURIComponent(salida.fecha)}&hora=${encodeURIComponent(salida.horaSalida)}`)}
-              >
-                Elegir
-              </button>
-              <button
-                type="button"
-                className="ruta-fila__btn"
-                onClick={() => abrirMapaRuta(ruta, salida)}
-                disabled={loadingMapaId === ruta.id}
-              >
-                {loadingMapaId === ruta.id ? '...' : 'Ver trayecto'}
-              </button>
-            </div>
-                </>
-              );
-            })()}
-          </article>
-        ))}
+        {rutasMostradas.map((ruta) => {
+          const salidas = ruta.salidas.length
+            ? ruta.salidas
+            : [{ fecha: fechaViajeMapa, horaSalida: ruta.horaSalida }];
+          const salida = salidas.find((item) => item.fecha === salidaPorRuta[ruta.id]) || salidas[0];
+          const activa = rutaFoco?.id === ruta.id;
+          return (
+            <article key={ruta.id} className={`ruta-fila${activa ? ' ruta-fila--activa' : ''}`}>
+              <div className="ruta-fila__info">
+                <strong>{ruta.origen} → {ruta.destino}</strong>
+                <span>
+                  {ruta.salidas.length ? (
+                    <label>
+                      Salida:{' '}
+                      <select
+                        value={salida.fecha}
+                        onChange={(event) => {
+                          const fecha = event.target.value;
+                          setSalidaPorRuta((current) => ({ ...current, [ruta.id]: fecha }));
+                          if (activa) setSalidaFoco(salidas.find((item) => item.fecha === fecha) || salida);
+                        }}
+                        aria-label={`Salida de ${ruta.origen} a ${ruta.destino}`}
+                      >
+                        {salidas.map((item) => <option key={`${item.fecha}-${item.horaSalida}`} value={item.fecha}>{item.fecha} · {item.horaSalida}</option>)}
+                      </select>
+                    </label>
+                  ) : `${salida.fecha} · ${salida.horaSalida}`} · {ruta.duracion} · {ruta.asientos} asientos
+                </span>
+                {ruta.terminales?.salida?.nombre && (
+                  <span className="ruta-fila__terminal">
+                    <Icon name="pin" size={12} /> Sale de {ruta.terminales.salida.nombre}
+                  </span>
+                )}
+                <span className="ruta-fila__enlaces">
+                  <Link className="ruta-chip ruta-chip--hoteles" to={`/destino?ciudad=${encodeURIComponent(ruta.destino)}`}>
+                    <Icon name="bed" size={13} /> Hoteles y lugares
+                  </Link>
+                  <Link className="ruta-chip ruta-chip--recomendados" to={`/recomendados?ciudad=${encodeURIComponent(ruta.destino)}`}>
+                    <Icon name="sparkles" size={13} /> Recomendados
+                  </Link>
+                </span>
+              </div>
+              <span className="ruta-fila__precio">{ruta.precio}</span>
+              <div className="ruta-fila__acciones">
+                <button
+                  type="button"
+                  className="ruta-fila__btn ruta-fila__btn--principal"
+                  disabled={!salida?.fecha}
+                  title={salida?.fecha ? undefined : 'Esta ruta no tiene una salida programada'}
+                  onClick={() => irAElegirAsientos(ruta, salida)}
+                >
+                  Elegir
+                </button>
+                <button
+                  type="button"
+                  className={`ruta-fila__btn${activa ? ' ruta-fila__btn--activo' : ''}`}
+                  onClick={() => enfocarRuta(ruta, salida)}
+                  aria-pressed={activa}
+                  disabled={loadingMapaId === ruta.id}
+                >
+                  <Icon name="map" size={14} /> {loadingMapaId === ruta.id ? 'Cargando…' : activa ? 'En el mapa' : 'Ver en mapa'}
+                </button>
+              </div>
+            </article>
+          );
+        })}
       </div>
     </section>
   );
@@ -427,6 +481,7 @@ export default function Rutas() {
             opciones={opcionesProvincia}
             onPasoChange={setPasoActivo}
             onSelect={seleccionarProvincia}
+            aside={panelTrayecto}
           >
             <details className="rutas-city-search">
               <summary className="rutas-city-search__title">Buscar por ciudad</summary>
@@ -435,69 +490,15 @@ export default function Rutas() {
             {resultados}
           </TripPlanner>
         ) : (
-          <div className="compra-rapida">
-            <div className="rutas-city-search">{camposCiudad}</div>
-            {resultados}
+          <div className={`compra-rapida${panelTrayecto ? ' compra-rapida--con-mapa' : ''}`}>
+            <div className="compra-rapida__lista">
+              <div className="rutas-city-search">{camposCiudad}</div>
+              {resultados}
+            </div>
+            {panelTrayecto}
           </div>
         )}
 
-        {rutaMapaSeleccionada && (
-          <div className="ruta-map-modal" role="dialog" aria-modal="true" aria-label="Mapa del trayecto">
-            <div className="rutas-section ruta-map-section">
-            <h3>Mapa del trayecto</h3>
-            <div className="ruta-map-panel">
-              <div className="ruta-map-controls">
-                <div className="ruta-map-meta">
-                  <strong>{rutaMapaSeleccionada.origen} → {rutaMapaSeleccionada.destino}</strong>
-                  <span>Duración estimada: {
-                    typeof rutaMapaSeleccionada.duracionEstimada === 'number' && Number.isFinite(rutaMapaSeleccionada.duracionEstimada)
-                      ? `${Math.floor(rutaMapaSeleccionada.duracionEstimada / 3600) > 0 ? `${Math.floor(rutaMapaSeleccionada.duracionEstimada / 3600)} h ` : ''}${Math.round((rutaMapaSeleccionada.duracionEstimada % 3600) / 60)} min`
-                      : rutaMapaSeleccionada.duracion
-                  }</span>
-                </div>
-                <label className="ruta-map-input">
-                  <span>Fecha del viaje</span>
-                  <input
-                    id="ruta-map-fecha"
-                    type="date"
-                    min={hoyLocal()}
-                    value={fechaViajeMapa}
-                    disabled={Boolean(rutaMapaSeleccionada.salidas?.length)}
-                    title={rutaMapaSeleccionada.salidas?.length ? 'La fecha pertenece a la salida programada seleccionada' : undefined}
-                    onChange={(e) => setFechaViajeMapa(e.target.value)}
-                  />
-                </label>
-                <div className="ruta-map-arrival">
-                  <span>Salida programada</span>
-                  <strong>{rutaMapaSeleccionada.horaSalida || '08:00'}</strong>
-                </div>
-                <div className="ruta-map-arrival">
-                  <span>Llegada estimada</span>
-                  <strong>
-                    {fechaLlegadaReal
-                      ? formatDateTime(fechaLlegadaReal)
-                      : 'Consultar duración'}
-                  </strong>
-                </div>
-                <button
-                  className="btn-ruta btn-ruta-secondary"
-                  onClick={() => setRutaMapaSeleccionada(null)}
-                >
-                  Cerrar mapa
-                </button>
-              </div>
-
-              <RouteMap
-                origen={rutaMapaSeleccionada.origen}
-                destino={rutaMapaSeleccionada.destino}
-                polyline={rutaMapaSeleccionada.polyline}
-                fechaSalida={fechaSalidaReal ? fechaSalidaReal.toISOString() : null}
-                fechaLlegadaEstimada={fechaLlegadaReal ? fechaLlegadaReal.toISOString() : null}
-              />
-            </div>
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );

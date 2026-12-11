@@ -74,12 +74,8 @@ const serializeReserva = (reserva) => {
   const reservaObj = reserva.toObject ? reserva.toObject() : reserva;
   
   const seatNumbers = Array.isArray(reservaObj.seatNumbers) && reservaObj.seatNumbers.length > 0
-    ? [...reservaObj.seatNumbers]
-    : [];
-
-  if (reservaObj.seatNumber) {
-    seatNumbers.push(reservaObj.seatNumber);
-  }
+    ? [...new Set(reservaObj.seatNumbers)]
+    : (reservaObj.seatNumber ? [reservaObj.seatNumber] : []);
 
   return {
     id: reservaObj._id || reservaObj.id,

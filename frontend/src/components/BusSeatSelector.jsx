@@ -42,6 +42,27 @@ function posicionAsiento(numero) {
 const formatoUSD = (valor) =>
     Number(valor || 0).toLocaleString('es-EC', { style: 'currency', currency: 'USD' });
 
+/**
+ * Un bloqueo por asiento.
+ *
+ * Si la API devolvía dos bloqueos del mismo asiento (un reintento, o dos
+ * instancias de la API en Vercel con memoria distinta), el carrito pintaba el
+ * asiento dos o tres veces con la misma `key` de React. Con claves repetidas
+ * React deja nodos huérfanos en el DOM: aparecían chips "18 PAS" que ya no
+ * correspondían a nada y que no se podían quitar.
+ */
+function unicosPorAsiento(holds) {
+    const porAsiento = new Map();
+    (holds || []).forEach((hold) => {
+        if (!hold || hold.asiento == null) return;
+        const numero = Number(hold.asiento);
+        const previo = porAsiento.get(numero);
+        const vence = (h) => new Date(h?.expiresAt || 0).getTime() || 0;
+        if (!previo || vence(hold) > vence(previo)) porAsiento.set(numero, { ...hold, asiento: numero });
+    });
+    return [...porAsiento.values()].sort((a, b) => a.asiento - b.asiento);
+}
+
 const SeatButton = React.memo(function SeatButton({ seat, picked, busy, onSeatClick }) {
     const posicion = posicionAsiento(seat.number);
     const estado = picked ? 'picked' : seat.status;
@@ -164,7 +185,7 @@ const BusSeatSelector = ({ rutaId, fecha, onClose, onReservationComplete, modoPa
         try {
             const [disponiblesRes, holdsRes] = await Promise.all([
                 getDisponibles({ rutaId: normalizedRutaId, fecha }),
-                getHolds()
+                getHolds({ rutaId: normalizedRutaId, fecha })
             ]);
 
             setDebugData((prev) => ({ ...prev, disponibles: disponiblesRes, holds: holdsRes, timestamp: new Date().toISOString() }));
@@ -187,17 +208,24 @@ const BusSeatSelector = ({ rutaId, fecha, onClose, onReservationComplete, modoPa
                 return;
             }
 
+            // Solo los bloqueos de este viaje, aunque el backend no filtre (versión
+            // anterior desplegada o respaldo local): un bloqueo de otra ruta o
+            // fecha no tiene nada que hacer en este mapa.
+            const holdsViaje = (holdsRes.holds || []).filter(
+                h => h && (!h.rutaId || String(h.rutaId) === String(normalizedRutaId)) && (!h.fecha || String(h.fecha) === String(fecha))
+            );
+
             const seatMap = buildSeatMap({
                 available: availableSeats,
-                holds: holdsRes.holds || [],
+                holds: holdsViaje,
                 total: disponiblesRes.total || 40,
                 myUserId
             }) || [];
             setSeats(seatMap);
 
-            const mios = (holdsRes.holds || []).filter(
-                h => (h.userId === myUserId || h.clientId === myUserId) && h.rutaId === normalizedRutaId && h.fecha === fecha
-            );
+            const mios = unicosPorAsiento(holdsViaje.filter(
+                h => h.userId === myUserId || h.clientId === myUserId
+            ));
             setMyHolds(mios.map(h => ({
                 holdId: h.holdId,
                 asiento: h.asiento,
@@ -236,8 +264,13 @@ const BusSeatSelector = ({ rutaId, fecha, onClose, onReservationComplete, modoPa
 
     // ------------------------------------------------------------------ Carrito
 
-    const pickedList = useMemo(() => [...picked].sort((a, b) => a - b), [picked]);
     const heldList = useMemo(() => myHolds.map(h => h.asiento).sort((a, b) => a - b), [myHolds]);
+    // Un asiento ya bloqueado no cuenta además como "elegido": evita que el
+    // mismo número aparezca dos veces en el carrito y en el total.
+    const pickedList = useMemo(() => {
+        const bloqueados = new Set(heldList);
+        return [...picked].filter(n => !bloqueados.has(n)).sort((a, b) => a - b);
+    }, [picked, heldList]);
     const cartCount = pickedList.length + heldList.length;
     const needsCompany = cartCount >= RAZON_SOCIAL_DESDE;
     const companyOk = !needsCompany || company.trim().length > 0 || myHolds.some(h => h.companyName);
@@ -279,6 +312,44 @@ const BusSeatSelector = ({ rutaId, fecha, onClose, onReservationComplete, modoPa
         return () => { cancelado = true; clearTimeout(timer); };
     }, [cartCount, normalizedRutaId]);
 
+    /**
+     * Libera un asiento ya bloqueado (clic en el asiento o en la "x" del chip).
+     *
+     * Antes, si el asiento aparecía como tuyo pero su bloqueo no estaba en la
+     * lista local (otro viaje, o una respuesta repetida de la API), el clic no
+     * hacía nada y el asiento se quedaba marcado para siempre. Ahora se busca el
+     * bloqueo en la lista, luego en el propio asiento y, como último recurso, se
+     * libera por ruta + fecha + número. El cambio se ve al instante y, si la API
+     * lo rechaza, se recarga el mapa.
+     */
+    const releaseHeld = useCallback(async (numero) => {
+        const seat = seats.find(s => s.number === numero);
+        const holdIds = [...new Set([
+            ...myHolds.filter(h => h.asiento === numero).map(h => h.holdId),
+            seat?.holdInfo?.holdId
+        ].filter(Boolean))];
+
+        setBusy(true);
+        setMyHolds(prev => prev.filter(h => h.asiento !== numero));
+        setSeats(prev => prev.map(s => (s.number === numero ? { ...s, status: 'available', holdInfo: null } : s)));
+        setPicked(prev => {
+            if (!prev.has(numero)) return prev;
+            const next = new Set(prev);
+            next.delete(numero);
+            return next;
+        });
+
+        const result = holdIds.length > 0
+            ? await deleteHold({ holdIds })
+            : await deleteHold({ rutaId: normalizedRutaId, fecha, asiento: numero });
+        setBusy(false);
+
+        if (!result.ok) {
+            setError(result.error || 'No se pudo liberar el asiento');
+        }
+        loadSeats({ silent: true });
+    }, [seats, myHolds, normalizedRutaId, fecha, loadSeats]);
+
     // Clic en un asiento. Elegir uno libre es INSTANTÁNEO (estado local); solo
     // liberar un asiento ya bloqueado toca la red.
     const handleSeatClick = useCallback(async (seat) => {
@@ -286,17 +357,7 @@ const BusSeatSelector = ({ rutaId, fecha, onClose, onReservationComplete, modoPa
         setError(null);
 
         if (seat.status === 'heldByMe') {
-            const hold = myHolds.find(h => h.asiento === seat.number);
-            if (!hold) return;
-            setBusy(true);
-            const result = await deleteHold({ holdIds: [hold.holdId] });
-            setBusy(false);
-            if (result.ok) {
-                setMyHolds(prev => prev.filter(h => h.holdId !== hold.holdId));
-                loadSeats({ silent: true });
-            } else {
-                setError(result.error || 'No se pudo liberar el asiento');
-            }
+            await releaseHeld(seat.number);
             return;
         }
 
@@ -315,7 +376,7 @@ const BusSeatSelector = ({ rutaId, fecha, onClose, onReservationComplete, modoPa
             next.add(seat.number);
             return next;
         });
-    }, [busy, myHolds, loadSeats]);
+    }, [busy, myHolds, releaseHeld]);
 
     const removePicked = (numero) => setPicked((prev) => {
         const next = new Set(prev);
@@ -348,12 +409,39 @@ const BusSeatSelector = ({ rutaId, fecha, onClose, onReservationComplete, modoPa
             return null;
         }
 
-        const nuevos = (result.holds && result.holds.length
+        const holdIds = Array.isArray(result.holdIds) ? result.holdIds : [result.holdId];
+        const holdsRespuesta = result.holds && result.holds.length
             ? result.holds
-            : (result.holdIds || [result.holdId]).map((holdId, i) => ({ holdId, asiento: (result.asientos || pickedList)[i] }))
-        ).map(h => ({
+            : holdIds.map((holdId, i) => ({ holdId, asiento: (result.asientos || pickedList)[i] }));
+        const asientosEsperados = new Set([...myHolds.map((hold) => Number(hold.asiento)), ...pickedList]);
+        const asientosRecibidos = holdsRespuesta.map((hold) => Number(hold.asiento));
+        const recibidosUnicos = new Set(asientosRecibidos);
+        const seleccionCompleta = pickedList.every((asiento) => recibidosUnicos.has(asiento));
+        const respuestaValida = seleccionCompleta
+            && recibidosUnicos.size === asientosRecibidos.length
+            && holdsRespuesta.every((hold, index) => (
+                Number.isInteger(asientosRecibidos[index])
+                && asientosEsperados.has(asientosRecibidos[index])
+                && Boolean(hold.holdId)
+            ));
+
+        if (!respuestaValida) {
+            const idsExistentes = new Set(myHolds.map((hold) => hold.holdId));
+            const idsNuevos = holdsRespuesta
+                .map((hold) => hold.holdId)
+                .filter((holdId) => holdId && !idsExistentes.has(holdId));
+            const liberacion = idsNuevos.length ? await deleteHold({ holdIds: idsNuevos }) : null;
+            const mensaje = 'La API devolvió asientos distintos a los seleccionados. Se detuvo la reserva; vuelve a actualizar el mapa.';
+            setError(liberacion?.ok
+                ? mensaje
+                : `${mensaje} No se pudo confirmar la liberación del bloqueo temporal; espera a que expire.`);
+            await loadSeats({ silent: true });
+            return null;
+        }
+
+        const nuevos = holdsRespuesta.map(h => ({
             holdId: h.holdId,
-            asiento: h.asiento,
+            asiento: Number(h.asiento),
             rutaId: normalizedRutaId,
             fecha: String(fecha),
             expiresAt: result.expiresAt,
@@ -361,9 +449,17 @@ const BusSeatSelector = ({ rutaId, fecha, onClose, onReservationComplete, modoPa
             companyName: company.trim() || null
         }));
 
-        const todos = [...myHolds, ...nuevos];
+        const todos = unicosPorAsiento([...myHolds, ...nuevos]);
         setMyHolds(todos);
         setPicked(new Set());
+        // El mapa se actualiza en el acto: antes los asientos recién bloqueados
+        // seguían pintados como libres hasta el siguiente refresco (10 s), y un
+        // clic sobre ellos no hacía nada visible.
+        const porAsiento = new Map(nuevos.map(h => [h.asiento, h]));
+        setSeats(prev => prev.map(s => (porAsiento.has(s.number)
+            ? { ...s, status: 'heldByMe', holdInfo: { ...porAsiento.get(s.number), userId: myUserId } }
+            : s)));
+        loadSeats({ silent: true });
         return todos;
     };
 
@@ -378,7 +474,10 @@ const BusSeatSelector = ({ rutaId, fecha, onClose, onReservationComplete, modoPa
         try {
             const holds = await reserveSelected();
             if (!holds) return;
-            const orden = await crearOrdenPago(holds.map((hold) => hold.holdId));
+            const orden = await crearOrdenPago(
+                holds.map((hold) => hold.holdId),
+                holds.map((hold) => hold.asiento)
+            );
             window.location.assign(orden.approvalUrl);
         } catch (err) {
             setError(err.message);
@@ -492,8 +591,8 @@ const BusSeatSelector = ({ rutaId, fecha, onClose, onReservationComplete, modoPa
     }, [loadSeats]);
 
     const resumen = {
-        libres: seats.filter(s => s.status === 'available').length - picked.size,
-        mios: heldList.length + picked.size,
+        libres: seats.filter(s => s.status === 'available').length - pickedList.length,
+        mios: heldList.length + pickedList.length,
         otros: seats.filter(s => s.status === 'heldByOther').length,
         vendidos: seats.filter(s => s.status === 'reserved').length
     };
@@ -585,13 +684,17 @@ const BusSeatSelector = ({ rutaId, fecha, onClose, onReservationComplete, modoPa
                             {[...heldList.map(n => ({ n, held: true })), ...pickedList.map(n => ({ n, held: false }))]
                                 .sort((a, b) => a.n - b.n)
                                 .map(({ n, held }) => (
-                                    <span key={n} className={`seat-chip${held ? ' seat-chip--held' : ''}`}>
+                                    <span key={`${held ? 'h' : 'p'}-${n}`} className={`seat-chip${held ? ' seat-chip--held' : ''}`}>
                                         {n} <small>{posicionAsiento(n) === 'Ventana' ? 'vent' : 'pas'}</small>
-                                        {!held && (
-                                            <button type="button" onClick={() => removePicked(n)} aria-label={`Quitar el asiento ${n}`}>
-                                                <Icon name="x" size={11} />
-                                            </button>
-                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={() => (held ? releaseHeld(n) : removePicked(n))}
+                                            disabled={busy}
+                                            aria-label={held ? `Liberar el asiento ${n}` : `Quitar el asiento ${n}`}
+                                            title={held ? 'Liberar este asiento' : 'Quitar de la selección'}
+                                        >
+                                            <Icon name="x" size={11} />
+                                        </button>
                                     </span>
                                 ))}
                         </div>

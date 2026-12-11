@@ -1,6 +1,7 @@
 const axios = require('axios');
 const Pago = require('../models/pagoModel');
 const Reserva = require('../models/reservaModel');
+const BoletoEmailService = require('./boletoEmailService');
 const AppError = require('../utils/AppError');
 const { resumirMovimientos } = require('../utils/finanzas');
 const { seatApiUrl, PAGO_REQUEST_TIMEOUT_MS } = require('../config/externalApis');
@@ -25,6 +26,43 @@ async function llamarApi(metodo, url, { data, params, headers } = {}) {
 
 const esOrdenPerdida = (error) => error.statusCode === 404;
 
+/** Extrae un número de un valor que puede venir como número o como texto ("$1,80"). */
+function aNumero(valor) {
+  if (typeof valor === 'number') return valor;
+  if (valor == null) return 0;
+  const match = String(valor).match(/-?\d+(?:[.,]\d+)?/);
+  return match ? Number(match[0].replace(',', '.')) : 0;
+}
+
+/**
+ * Normaliza el `pricing` que llega de la API externa de checkout antes de
+ * guardarlo en una Reserva.
+ *
+ * BUG: esa API (a diferencia de `/calcular-precio`, que sí lo da en número)
+ * devuelve `ahorros` como texto ya formateado para mostrar en pantalla, p.ej.
+ * `"Ahorras: $1,80"`. El esquema de Reserva declara `pricing.ahorros` como
+ * `Number`, así que `Reserva.create` fallaba con
+ * `Cast to Number failed for value "Ahorras: $1,80"` en cuanto se intentaba
+ * entregar el asiento (tanto al aprobar manualmente desde el panel como,
+ * ahora, al auto-confirmar). Aquí se recalcula `ahorros` a partir de
+ * `montoDescuento` (sí numérico, y es el mismo valor que ya usan
+ * `discountUtils.calcularPrecioLocal` y `pricingRoutes.js`), y de paso se
+ * blinda el resto de campos numéricos por si la API externa repite el patrón.
+ */
+function normalizarPricing(pricing) {
+  if (!pricing || typeof pricing !== 'object') return pricing;
+  return {
+    ...pricing,
+    cantidad: aNumero(pricing.cantidad),
+    precioUnitario: aNumero(pricing.precioUnitario),
+    subtotal: aNumero(pricing.subtotal),
+    porcentajeDescuento: aNumero(pricing.porcentajeDescuento),
+    montoDescuento: aNumero(pricing.montoDescuento),
+    total: aNumero(pricing.total),
+    ahorros: aNumero(pricing.montoDescuento ?? pricing.ahorros)
+  };
+}
+
 async function buscarPagoDelUsuario(orderId, user) {
   const pago = await Pago.findOne({ orderId });
   if (!pago || String(pago.user) !== String(user._id)) {
@@ -41,33 +79,87 @@ async function entregarAsientos(pago) {
     ruta: pago.ruta,
     seatNumbers: pago.asientos,
     fecha: pago.fecha,
-    pricing: pago.pricing
+    pricing: normalizarPricing(pago.pricing)
   });
 
   pago.reserva = reserva._id;
   return pago.save();
 }
 
+async function enviarBoletoSiPendiente(pago) {
+  if (!pago.reserva) return { enviado: false };
+  if (pago.boletoEmailEnviado) return { enviado: true };
+
+  let resultado;
+  try {
+    resultado = await BoletoEmailService.enviarBoletoPorCorreo(pago.reserva);
+  } catch (error) {
+    console.error(
+      `[pagoService] No se pudo procesar el correo del boleto para la reserva ${pago.reserva} (${error?.name || 'Error'}).`
+    );
+    return { enviado: false };
+  }
+
+  if (!resultado.ok) return { enviado: false };
+
+  pago.boletoEmailEnviado = true;
+  try {
+    await pago.save();
+  } catch (error) {
+    console.error(
+      `[pagoService] No se pudo guardar el estado del correo de la reserva ${pago.reserva} (${error?.name || 'Error'}).`
+    );
+  }
+  return { enviado: true };
+}
+
 exports.configuracion = () => llamarApi('get', seatApiUrl('checkoutConfiguracion'));
 
-exports.crearOrden = async ({ user, holdIds, origin }) => {
+function normalizarListaAsientos(asientos) {
+  if (!Array.isArray(asientos)) return [];
+  return asientos.map(Number);
+}
+
+function mismosAsientos(primero, segundo) {
+  if (primero.length !== segundo.length) return false;
+  const a = [...primero].sort((x, y) => x - y);
+  const b = [...segundo].sort((x, y) => x - y);
+  return a.every((asiento, index) => asiento === b[index]);
+}
+
+exports.crearOrden = async ({ user, holdIds, seatNumbers, origin }) => {
+  const asientosEsperados = normalizarListaAsientos(seatNumbers);
+  if (!Array.isArray(holdIds) || holdIds.length === 0
+    || asientosEsperados.length !== holdIds.length
+    || asientosEsperados.some((asiento) => !Number.isInteger(asiento) || asiento < 1)
+    || new Set(asientosEsperados).size !== asientosEsperados.length) {
+    throw new AppError('Los asientos seleccionados no coinciden con los bloqueos temporales.', 400);
+  }
+
   const destino = origin ? `${origin}/seat-booking` : undefined;
   const orden = await llamarApi('post', seatApiUrl('checkoutCrearOrden'), {
     data: { holdIds, userId: String(user._id), returnUrl: destino, cancelUrl: destino }
   });
+  const asientosDevueltos = normalizarListaAsientos(orden.asientos);
+  if (!mismosAsientos(asientosEsperados, asientosDevueltos)) {
+    throw new AppError(
+      'La API de pagos devolvió asientos distintos a los seleccionados. No se inició el pago; vuelve a seleccionar los asientos.',
+      409
+    );
+  }
 
   await Pago.create({
     orderId: orden.orderId,
     user: user._id,
     ruta: orden.rutaId,
     fecha: orden.fecha,
-    asientos: orden.asientos,
+    asientos: asientosEsperados,
     moneda: orden.cobro?.moneda || 'USD',
     total: Number(orden.cobro?.valor) || orden.pricing?.total || 0,
     pricing: orden.pricing
   });
 
-  return orden;
+  return { ...orden, asientos: asientosEsperados };
 };
 
 exports.capturarOrden = async ({ user, orderId }) => {
@@ -78,12 +170,37 @@ exports.capturarOrden = async ({ user, orderId }) => {
 
   pago.captureId = resultado.captureId;
   pago.pagador = resultado.payer?.email_address || pago.pagador;
-  pago.estado = resultado.enRevision ? 'EN_REVISION' : 'PAGADO';
+
+  if (resultado.enRevision) {
+    // Auto-confirmación: la orden que la pasarela marca "en revisión" se
+    // aprueba de inmediato contra la misma API externa (mismo camino que
+    // usaba el botón "Aprobar" del panel admin), en vez de quedar pendiente
+    // de que un administrador la revise manualmente.
+    try {
+      await llamarApi('post', seatApiUrl('adminPagos', `/${encodeURIComponent(orderId)}/aprobar`), {
+        headers: encabezadoAdmin()
+      });
+    } catch (error) {
+      // La API externa pudo reiniciarse y olvidar la orden; el cobro ya está
+      // capturado y registrado aquí, así que se continúa igual.
+      if (!esOrdenPerdida(error)) throw error;
+    }
+  }
+
+  pago.estado = 'PAGADO';
   await pago.save();
+  await entregarAsientos(pago);
+  const boletoCorreo = await enviarBoletoSiPendiente(pago);
 
-  if (!resultado.enRevision) await entregarAsientos(pago);
-
-  return resultado;
+  return {
+    enRevision: false,
+    asientos: pago.asientos,
+    cobro: resultado.cobro
+      ? { moneda: resultado.cobro.moneda, valor: resultado.cobro.valor }
+      : undefined,
+    reservaId: String(pago.reserva),
+    boletoCorreo
+  };
 };
 
 exports.listarPendientes = () => Pago.find({ estado: 'EN_REVISION' })
@@ -108,7 +225,9 @@ exports.aprobar = async (orderId) => {
 
   pago.estado = 'PAGADO';
   await pago.save();
-  return entregarAsientos(pago);
+  await entregarAsientos(pago);
+  await enviarBoletoSiPendiente(pago);
+  return pago;
 };
 
 exports.rechazar = async (orderId, motivo) => {

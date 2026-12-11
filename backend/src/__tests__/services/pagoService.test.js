@@ -1,5 +1,6 @@
 jest.mock('axios', () => jest.fn());
 jest.mock('../../models/pagoModel', () => ({
+  create: jest.fn(),
   findOne: jest.fn(),
   find: jest.fn(),
   aggregate: jest.fn(),
@@ -7,6 +8,9 @@ jest.mock('../../models/pagoModel', () => ({
 }));
 jest.mock('../../models/reservaModel', () => ({
   create: jest.fn()
+}));
+jest.mock('../../services/boletoEmailService', () => ({
+  enviarBoletoPorCorreo: jest.fn()
 }));
 jest.mock('../../config/externalApis', () => ({
   seatApiUrl: jest.fn((clave, sufijo = '') => `https://seat-api.test/${clave}${sufijo}`),
@@ -19,7 +23,54 @@ jest.mock('../../utils/finanzas', () => ({
 const axios = require('axios');
 const Pago = require('../../models/pagoModel');
 const Reserva = require('../../models/reservaModel');
+const BoletoEmailService = require('../../services/boletoEmailService');
 const PagoService = require('../../services/pagoService');
+
+describe('PagoService.crearOrden', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  test('rechaza la orden cuando el checkout devuelve asientos distintos a los seleccionados', async () => {
+    axios.mockResolvedValue({ data: {
+      orderId: 'ORDER-123',
+      rutaId: 'ruta-1',
+      fecha: '2026-12-10',
+      asientos: [40, 40]
+    } });
+
+    await expect(PagoService.crearOrden({
+      user: { _id: 'user-123' },
+      holdIds: ['hold-14'],
+      seatNumbers: [14]
+    })).rejects.toMatchObject({
+      statusCode: 409,
+      message: expect.stringContaining('asientos distintos')
+    });
+
+    expect(Pago.create).not.toHaveBeenCalled();
+  });
+
+  test('guarda los asientos seleccionados cuando coinciden con la respuesta del checkout', async () => {
+    axios.mockResolvedValue({ data: {
+      orderId: 'ORDER-123',
+      rutaId: 'ruta-1',
+      fecha: '2026-12-10',
+      asientos: [18, 14],
+      cobro: { moneda: 'USD', valor: '25.00' }
+    } });
+    Pago.create.mockResolvedValue({});
+
+    const orden = await PagoService.crearOrden({
+      user: { _id: 'user-123' },
+      holdIds: ['hold-14', 'hold-18'],
+      seatNumbers: [14, 18]
+    });
+
+    expect(Pago.create).toHaveBeenCalledWith(expect.objectContaining({ asientos: [14, 18] }));
+    expect(orden.asientos).toEqual([14, 18]);
+  });
+});
 
 describe('PagoService.aprobar', () => {
   const pagoPendiente = () => ({
@@ -32,6 +83,7 @@ describe('PagoService.aprobar', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    BoletoEmailService.enviarBoletoPorCorreo.mockResolvedValue({ ok: true });
   });
 
   test('no marca el pago como pagado si la API externa responde 404', async () => {
@@ -65,5 +117,100 @@ describe('PagoService.aprobar', () => {
     expect(pago.estado).toBe('PAGADO');
     expect(pago.reserva).toBe(reserva._id);
     expect(pago.save).toHaveBeenCalled();
+    expect(BoletoEmailService.enviarBoletoPorCorreo).toHaveBeenCalledWith(reserva._id);
+  });
+});
+
+describe('PagoService.capturarOrden', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    BoletoEmailService.enviarBoletoPorCorreo.mockResolvedValue({ ok: true });
+  });
+
+  const pagoCreado = () => ({
+    orderId: 'ORDER-123',
+    user: 'user-123',
+    estado: 'CREADA',
+    asientos: [14, 18],
+    save: jest.fn()
+  });
+
+  test('envía el boleto al confirmar el pago y solo devuelve el resultado del envío', async () => {
+    const pago = pagoCreado();
+    Pago.findOne.mockResolvedValue(pago);
+    axios.mockResolvedValue({ data: {
+      captureId: 'capture-123',
+      payer: { email_address: 'privado@example.com' },
+      cobro: { moneda: 'USD', valor: '25.00' }
+    } });
+    Reserva.create.mockResolvedValue({ _id: 'reserva-123' });
+    BoletoEmailService.enviarBoletoPorCorreo.mockResolvedValue({
+      ok: true,
+      to: 'privado@example.com',
+      payload: { email: 'privado@example.com' }
+    });
+
+    const result = await PagoService.capturarOrden({
+      user: { _id: 'user-123' },
+      orderId: 'ORDER-123'
+    });
+
+    expect(BoletoEmailService.enviarBoletoPorCorreo).toHaveBeenCalledWith('reserva-123');
+    expect(result).toEqual({
+      enRevision: false,
+      asientos: [14, 18],
+      cobro: { moneda: 'USD', valor: '25.00' },
+      reservaId: 'reserva-123',
+      boletoCorreo: { enviado: true }
+    });
+    expect(JSON.stringify(result)).not.toContain('privado@example.com');
+    expect(pago.boletoEmailEnviado).toBe(true);
+  });
+
+  test('mantiene la compra confirmada e informa el fallo de envío sin datos sensibles', async () => {
+    const pago = pagoCreado();
+    Pago.findOne.mockResolvedValue(pago);
+    axios.mockResolvedValue({ data: {
+      payer: { email_address: 'privado@example.com' },
+      cobro: { moneda: 'USD', valor: '25.00' }
+    } });
+    Reserva.create.mockResolvedValue({ _id: 'reserva-123' });
+    BoletoEmailService.enviarBoletoPorCorreo.mockResolvedValue({
+      ok: false,
+      to: 'privado@example.com',
+      error: 'detalle interno del proveedor'
+    });
+
+    const result = await PagoService.capturarOrden({
+      user: { _id: 'user-123' },
+      orderId: 'ORDER-123'
+    });
+
+    expect(result.enRevision).toBe(false);
+    expect(result.reservaId).toBe('reserva-123');
+    expect(result.boletoCorreo).toEqual({ enviado: false });
+    expect(JSON.stringify(result)).not.toContain('privado@example.com');
+    expect(JSON.stringify(result)).not.toContain('detalle interno del proveedor');
+    expect(pago.estado).toBe('PAGADO');
+    expect(pago.boletoEmailEnviado).not.toBe(true);
+  });
+
+  test('no vuelve a enviar el boleto cuando ya consta como enviado', async () => {
+    const pago = {
+      ...pagoCreado(),
+      reserva: 'reserva-123',
+      boletoEmailEnviado: true
+    };
+    Pago.findOne.mockResolvedValue(pago);
+    axios.mockResolvedValue({ data: { cobro: { moneda: 'USD', valor: '25.00' } } });
+
+    const result = await PagoService.capturarOrden({
+      user: { _id: 'user-123' },
+      orderId: 'ORDER-123'
+    });
+
+    expect(Reserva.create).not.toHaveBeenCalled();
+    expect(BoletoEmailService.enviarBoletoPorCorreo).not.toHaveBeenCalled();
+    expect(result.boletoCorreo).toEqual({ enviado: true });
   });
 });

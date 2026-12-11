@@ -3,7 +3,9 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { getCurrentUser } from '../services/users';
 import { getRutas } from '../services/rutas';
 import BusSeatSelector from '../components/BusSeatSelector';
+import TripSidePanel from '../components/TripSidePanel';
 import { capturarPago } from '../services/pagos';
+import { reenviarBoletoCorreo } from '../services/boletos';
 import './SeatBooking.css';
 import { AlertPopup } from '../components/Popup';
 import Icon from '../components/Icon';
@@ -14,6 +16,7 @@ const SeatBooking = () => {
     const [searchParams] = useSearchParams();
     const rutaInicial = searchParams.get('ruta') || '';
     const fechaInicial = searchParams.get('fecha') || '';
+    const horaInicial = searchParams.get('hora') || '';
     const vieneDeCompra = Boolean(rutaInicial && fechaInicial);
     // Al volver de PayPal llegan la orden y cómo terminó
     const ordenPayPal = searchParams.get('orden');
@@ -70,12 +73,36 @@ const SeatBooking = () => {
         if (!ordenPayPal || estadoPayPal !== 'aprobada') return;
         capturarPago(ordenPayPal)
             .then((pago) => setResultadoPago({
-                estado: pago.enRevision ? 'revision' : 'pagado',
-                asientos: pago.asientos,
-                total: pago.cobro?.valor
+                    estado: pago.enRevision ? 'revision' : 'pagado',
+                    asientos: pago.asientos,
+                    total: pago.cobro?.valor,
+                    reservaId: pago.reservaId,
+                    boletoCorreoEnviado: pago.boletoCorreo?.enviado,
+                    reenviandoCorreo: false,
+                    correoReenvioFallido: false
             }))
             .catch((err) => setResultadoPago({ estado: 'error', mensaje: err.message }));
     }, [ordenPayPal, estadoPayPal]);
+
+    const handleReenviarBoleto = async () => {
+        if (!resultadoPago?.reservaId || resultadoPago.reenviandoCorreo) return;
+        setResultadoPago((actual) => ({ ...actual, reenviandoCorreo: true }));
+        try {
+            const response = await reenviarBoletoCorreo(resultadoPago.reservaId);
+            setResultadoPago((actual) => ({
+                ...actual,
+                reenviandoCorreo: false,
+                boletoCorreoEnviado: response.data?.ok === true,
+                correoReenvioFallido: response.data?.ok !== true
+            }));
+        } catch {
+            setResultadoPago((actual) => ({
+                ...actual,
+                reenviandoCorreo: false,
+                correoReenvioFallido: true
+            }));
+        }
+    };
 
     const today = new Date().toISOString().split('T')[0];
 
@@ -127,7 +154,16 @@ const SeatBooking = () => {
     if (resultadoPago) {
         const mensajes = {
             procesando: ['Confirmando tu pago...', 'No cierres esta ventana.'],
-            pagado: ['¡Pago confirmado!', `Asientos ${resultadoPago.asientos?.join(', ')} · Total $${resultadoPago.total}`],
+            pagado: [
+                '¡Pago confirmado!',
+                `Asientos ${resultadoPago.asientos?.join(', ')} · Total $${resultadoPago.total}. ${
+                    resultadoPago.boletoCorreoEnviado
+                        ? 'El boleto fue enviado al correo asociado a tu cuenta.'
+                        : resultadoPago.correoReenvioFallido
+                            ? 'No se pudo reenviar el boleto. Inténtalo nuevamente más tarde.'
+                            : 'No pudimos enviar el boleto por correo. Puedes intentar reenviarlo.'
+                }`
+            ],
             revision: ['Tu pago está en revisión', 'Un administrador lo revisará; tus asientos siguen apartados.'],
             cancelado: ['Pago cancelado', 'No se realizó ningún cobro.'],
             error: ['No pudimos confirmar el pago', resultadoPago.mensaje]
@@ -149,6 +185,19 @@ const SeatBooking = () => {
                 </div>
                 {resultadoPago.estado !== 'procesando' && (
                     <div className="action-section">
+                        {resultadoPago.estado === 'pagado' && (
+                            <button
+                                className="btn btn-primary"
+                                onClick={handleReenviarBoleto}
+                                disabled={resultadoPago.reenviandoCorreo || !resultadoPago.reservaId}
+                            >
+                                {resultadoPago.reenviandoCorreo
+                                    ? 'Enviando boleto...'
+                                    : resultadoPago.boletoCorreoEnviado
+                                        ? 'Reenviar boleto por correo'
+                                        : 'Intentar envío del boleto'}
+                            </button>
+                        )}
                         <Link className="btn btn-primary" to="/dashboard">Ver mis reservas</Link>
                         <Link className="btn btn-secondary" to="/boletos">Comprar otro boleto</Link>
                     </div>
@@ -221,13 +270,18 @@ const SeatBooking = () => {
                         )}
                     </>
                 ) : (
-                    <div className="selector-modal">
+                    <div className="selector-modal seat-booking-layout">
                         <BusSeatSelector
                             rutaId={selectedRuta}
                             fecha={selectedFecha}
                             onClose={() => (vieneDeCompra ? navigate('/boletos') : setShowSelector(false))}
                             onReservationComplete={handleReservationComplete}
                             modoPago
+                        />
+                        <TripSidePanel
+                            rutaId={selectedRuta}
+                            fecha={selectedFecha}
+                            hora={selectedRuta === rutaInicial && selectedFecha === fechaInicial ? horaInicial : ''}
                         />
                     </div>
                 )}
