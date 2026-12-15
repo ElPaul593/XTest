@@ -45,4 +45,7 @@ const { rutas } = require('../data/seedData');
   }
 
   process.exit(0);
-})();
+})().catch((error) => {
+  console.error('Error ejecutando el diagnóstico de rutas:', error);
+  process.exitCode = 1;
+});

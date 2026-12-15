@@ -272,15 +272,29 @@ export default function AdminLugares() {
       </div>
 
       {isModalOpen && (
-        <div className="modal-overlay" onClick={closeModal}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '860px', width: '92%' }}>
-            <h2>{editingId ? 'Editar lugar turístico' : 'Agregar lugar turístico'}</h2>
+        <div className="modal-overlay">
+          <button
+            type="button"
+            className="modal-overlay-dismiss"
+            aria-label="Cerrar formulario de lugar turístico"
+            tabIndex={-1}
+            onClick={closeModal}
+          />
+          <div
+            className="modal-content"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="admin-lugar-modal-title"
+            style={{ maxWidth: '860px', width: '92%', position: 'relative', zIndex: 1 }}
+          >
+            <h2 id="admin-lugar-modal-title">{editingId ? 'Editar lugar turístico' : 'Agregar lugar turístico'}</h2>
 
             <form onSubmit={handleSubmit}>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
                 <div className="field">
-                  <label>Nombre</label>
+                  <label htmlFor="lugar-nombre">Nombre</label>
                   <input
+                    id="lugar-nombre"
                     className="input"
                     value={form.nombre}
                     onChange={(e) => setForm({ ...form, nombre: e.target.value })}
@@ -290,8 +304,9 @@ export default function AdminLugares() {
                 </div>
 
                 <div className="field">
-                  <label>Ciudad</label>
+                  <label htmlFor="lugar-ciudad">Ciudad</label>
                   <input
+                    id="lugar-ciudad"
                     className="input"
                     value={form.ciudad}
                     onChange={(e) => setForm({ ...form, ciudad: e.target.value })}
@@ -301,8 +316,9 @@ export default function AdminLugares() {
                 </div>
 
                 <div className="field">
-                  <label>Tipo</label>
+                  <label htmlFor="lugar-tipo">Tipo</label>
                   <select
+                    id="lugar-tipo"
                     className="input"
                     value={form.tipo}
                     onChange={(e) => setForm({ ...form, tipo: e.target.value })}
@@ -317,8 +333,9 @@ export default function AdminLugares() {
                 </div>
 
                 <div className="field">
-                  <label>Precio de entrada</label>
+                  <label htmlFor="lugar-precio">Precio de entrada</label>
                   <input
+                    id="lugar-precio"
                     className="input"
                     type="number"
                     min="0"
@@ -331,8 +348,9 @@ export default function AdminLugares() {
                 </div>
 
                 <div className="field" style={{ gridColumn: '1 / -1' }}>
-                  <label>Dirección</label>
+                  <label htmlFor="lugar-direccion">Dirección</label>
                   <input
+                    id="lugar-direccion"
                     className="input"
                     value={form.direccion}
                     onChange={(e) => setForm({ ...form, direccion: e.target.value })}
@@ -342,8 +360,9 @@ export default function AdminLugares() {
                 </div>
 
                 <div className="field" style={{ gridColumn: '1 / -1' }}>
-                  <label>Descripción</label>
+                  <label htmlFor="lugar-descripcion">Descripción</label>
                   <textarea
+                    id="lugar-descripcion"
                     className="input"
                     value={form.descripcion}
                     onChange={(e) => setForm({ ...form, descripcion: e.target.value })}
@@ -353,8 +372,9 @@ export default function AdminLugares() {
                 </div>
 
                 <div className="field">
-                  <label>Horario</label>
+                  <label htmlFor="lugar-horario">Horario</label>
                   <input
+                    id="lugar-horario"
                     className="input"
                     value={form.horario}
                     onChange={(e) => setForm({ ...form, horario: e.target.value })}
@@ -364,8 +384,9 @@ export default function AdminLugares() {
                 </div>
 
                 <div className="field" style={{ gridColumn: '1 / -1' }}>
-                  <label>Imagen URL</label>
+                  <label htmlFor="lugar-imagen">Imagen URL</label>
                   <input
+                    id="lugar-imagen"
                     className="input"
                     value={form.imagen}
                     onChange={(e) => setForm({ ...form, imagen: e.target.value })}

@@ -2,6 +2,16 @@ const mongoose = require('mongoose');
 const Reserva = require('../models/reservaModel');
 const AppError = require('../utils/AppError');
 
+const ESTADOS_RESERVA = new Set(['reserved', 'cancelled']);
+
+function validarUsuarioId(usuarioId) {
+  if (usuarioId instanceof mongoose.Types.ObjectId) return usuarioId;
+  if (typeof usuarioId !== 'string' || !/^[a-f\d]{24}$/i.test(usuarioId)) {
+    throw new AppError('El ID de usuario no es válido', 400);
+  }
+  return new mongoose.Types.ObjectId(usuarioId);
+}
+
 /**
  * PATRÓN DE DISEÑO: Repository Pattern
  * Repositorio que encapsula el acceso a datos de reservas.
@@ -38,11 +48,14 @@ exports.findAll = async (options = {}) => {
   const query = {};
 
   if (status) {
+    if (typeof status !== 'string' || !ESTADOS_RESERVA.has(status)) {
+      throw new AppError('El estado de reserva no es válido', 400);
+    }
     query.status = status;
   }
 
   if (userId) {
-    query.user = userId;
+    query.user = validarUsuarioId(userId);
   }
 
   if (from || to) {

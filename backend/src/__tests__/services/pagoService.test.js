@@ -101,6 +101,14 @@ describe('PagoService.aprobar', () => {
     expect(Reserva.create).not.toHaveBeenCalled();
   });
 
+  test('rechaza un orderId no escalar antes de consultar MongoDB', async () => {
+    await expect(PagoService.aprobar({ $ne: null })).rejects.toMatchObject({
+      statusCode: 400
+    });
+
+    expect(Pago.findOne).not.toHaveBeenCalled();
+  });
+
   test('marca como pagado y entrega los asientos solo después de aprobar en la API externa', async () => {
     const pago = pagoPendiente();
     const reserva = { _id: 'reserva-123' };

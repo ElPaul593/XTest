@@ -181,7 +181,6 @@ exports.renderResetPassword = asyncHandler(async (req, res) => {
   }
 
   return res.send(renderResetForm({
-    token,
     nombre: estadoToken.nombre,
     appName: APP_NAME,
     minutosValidez: AuthService.RESET_TOKEN_TTL_MINUTES,

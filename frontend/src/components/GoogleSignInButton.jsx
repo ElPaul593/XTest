@@ -112,26 +112,33 @@ export default function GoogleSignInButton({ onCredential, onError, texto = 'sig
     if (CLIENT_ID_BUILD) return undefined;
     let cancelado = false;
 
-    (async () => {
-      const config = await getGoogleConfig({ reintentos: 2 });
-      if (cancelado) return;
+    void (async () => {
+      try {
+        const config = await getGoogleConfig({ reintentos: 2 });
+        if (cancelado) return;
 
-      if (config?.sinRespuesta) {
-        // Backend dormido o caído: si ya teníamos un clientId se sigue usando;
-        // si no, no hay forma de pintar el botón.
-        if (!leerCache()) setEstado('deshabilitado');
-        return;
+        if (config?.sinRespuesta) {
+          // Backend dormido o caído: si ya teníamos un clientId se sigue usando;
+          // si no, no hay forma de pintar el botón.
+          if (!leerCache()) setEstado('deshabilitado');
+          return;
+        }
+
+        if (!config?.habilitado || !config?.clientId) {
+          guardarCache('');
+          setClientId('');
+          setEstado('deshabilitado');
+          return;
+        }
+
+        guardarCache(config.clientId);
+        setClientId(config.clientId);
+      } catch {
+        if (cancelado) return;
+        console.error('[GoogleSignInButton] No se pudo consultar la configuración de Google');
+        setEstado('error');
+        onErrorRef.current?.('No se pudo verificar la configuración de Google.');
       }
-
-      if (!config?.habilitado || !config?.clientId) {
-        guardarCache('');
-        setClientId('');
-        setEstado('deshabilitado');
-        return;
-      }
-
-      guardarCache(config.clientId);
-      setClientId(config.clientId);
     })();
 
     return () => { cancelado = true; };
@@ -142,7 +149,7 @@ export default function GoogleSignInButton({ onCredential, onError, texto = 'sig
     if (!clientId) return undefined;
     let cancelado = false;
 
-    (async () => {
+    void (async () => {
       try {
         await cargarScript();
         if (cancelado || !contenedorRef.current) return;

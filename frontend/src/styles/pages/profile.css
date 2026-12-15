@@ -101,7 +101,8 @@
   gap: var(--spacing-xs);
 }
 
-.info-group label {
+.info-group label,
+.info-group .info-group-label {
   color: var(--accent);
   font-size: var(--font-size-sm);
   text-transform: uppercase;
@@ -113,6 +114,20 @@
   border-radius: var(--radius-sm);
   padding: var(--spacing-sm);
   font-size: var(--font-size-base);
+}
+
+.info-group .info-group-label {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+}
+
+.profile-form-label {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
 }
 
 .profile-form {

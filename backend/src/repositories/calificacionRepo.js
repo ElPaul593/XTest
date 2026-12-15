@@ -1,4 +1,30 @@
+const mongoose = require('mongoose');
 const Calificacion = require('../models/calificacionModel');
+const pickAllowedFields = require('../utils/pickAllowedFields');
+
+const TIPOS_CALIFICACION = new Set(['hotel', 'lugarTuristico']);
+const CALIFICACION_CREATE_FIELDS = ['usuario', 'tipo', 'referencia', 'calificacion', 'recomendacion'];
+const CALIFICACION_UPDATE_FIELDS = ['calificacion', 'recomendacion'];
+
+const validarTipo = (tipo) => {
+  if (typeof tipo !== 'string' || !TIPOS_CALIFICACION.has(tipo)) {
+    throw new TypeError('Tipo de calificación inválido');
+  }
+
+  return tipo;
+};
+
+const validarObjectId = (valor, campo) => {
+  if (valor instanceof mongoose.Types.ObjectId) {
+    return valor;
+  }
+
+  if (typeof valor !== 'string' || !/^[a-f\d]{24}$/i.test(valor)) {
+    throw new TypeError(`${campo} debe ser un ObjectId válido`);
+  }
+
+  return new mongoose.Types.ObjectId(valor);
+};
 
 /**
  * PATRÓN DE DISEÑO: Repository Pattern
@@ -17,7 +43,10 @@ exports.findAll = async (filters = {}) => {
 };
 
 exports.findByTipoYReferencia = async (tipo, referencia) => {
-  return Calificacion.find({ tipo, referencia })
+  const tipoValidado = validarTipo(tipo);
+  const referenciaValidada = validarObjectId(referencia, 'referencia');
+
+  return Calificacion.find({ tipo: tipoValidado, referencia: referenciaValidada })
     .populate('usuario', 'nombre apellido paisOrigen provincia cedula')
     .sort({ fecha: -1 })
     .lean();
@@ -28,15 +57,23 @@ exports.findByTipoYReferencia = async (tipo, referencia) => {
  * Evita el problema N+1 al recomendar (una sola consulta en lugar de una por lugar/hotel).
  */
 exports.findByTipoYReferenciaIn = async (tipo, referencias = []) => {
+  const tipoValidado = validarTipo(tipo);
   if (!Array.isArray(referencias) || referencias.length === 0) return [];
-  return Calificacion.find({ tipo, referencia: { $in: referencias } })
+
+  const referenciasValidadas = referencias.map((referencia) => (
+    validarObjectId(referencia, 'referencia')
+  ));
+
+  return Calificacion.find({ tipo: tipoValidado, referencia: { $in: referenciasValidadas } })
     .populate('usuario', 'nombre apellido paisOrigen provincia cedula')
     .sort({ fecha: -1 })
     .lean();
 };
 
 exports.findByUsuario = async (usuarioId) => {
-  return Calificacion.find({ usuario: usuarioId })
+  const usuarioValidado = validarObjectId(usuarioId, 'usuario');
+
+  return Calificacion.find({ usuario: usuarioValidado })
     .populate('usuario', 'nombre apellido paisOrigen provincia cedula')
     .sort({ fecha: -1 })
     .lean();
@@ -47,14 +84,14 @@ exports.findById = async (id) => {
 };
 
 exports.create = async (data) => {
-  const calificacion = new Calificacion(data);
+  const calificacion = new Calificacion(pickAllowedFields(data, CALIFICACION_CREATE_FIELDS));
   return calificacion.save();
 };
 
 exports.updateById = async (id, data) => {
   return Calificacion.findByIdAndUpdate(
     id,
-    { $set: data },
+    { $set: pickAllowedFields(data, CALIFICACION_UPDATE_FIELDS) },
     { new: true, runValidators: true }
   ).populate('usuario', 'nombre apellido paisOrigen').lean();
 };

@@ -135,7 +135,7 @@ export default function Rutas() {
       return;
     }
 
-    (async () => {
+    void (async () => {
       try {
         const me = await getCurrentUser();
 

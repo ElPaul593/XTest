@@ -1,6 +1,7 @@
 const bcrypt = require('bcrypt');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 const User = require('../models/userModel');
 // `crypto` ya se importa arriba: ambas ramas lo añadieron por su cuenta y el
 // merge dejó la línea duplicada.
@@ -726,8 +727,12 @@ exports.requestRecovery = async ({ cedula, pasaporte, email, purpose = 'account'
 };
 
 exports.confirmRecovery = async ({ recoveryId, code, password }) => {
+  if (typeof recoveryId !== 'string' || !/^[a-f\d]{24}$/i.test(recoveryId)) {
+    throw new AppError('Código inválido o expirado', 400);
+  }
+
   const recovery = await AccountRecovery.findOne({
-    _id: recoveryId,
+    _id: new mongoose.Types.ObjectId(recoveryId),
     usedAt: { $exists: false },
     expiresAt: { $gt: new Date() }
   });

@@ -6,6 +6,7 @@ import Popup, { AlertPopup } from './Popup';
 import GoogleSignInButton from './GoogleSignInButton';
 import PasswordInput from './PasswordInput';
 import useFeedback from '../hooks/useFeedback';
+import isValidEmailFormat from '../utils/isValidEmailFormat';
 
 export default function LoginForm() {
   const [tipoIdentificacion, setTipoIdentificacion] = useState('cedula'); // 'cedula' o 'pasaporte'
@@ -207,7 +208,7 @@ export default function LoginForm() {
      */
     let cuerpo;
     if (valor.includes('@')) {
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor)) {
+      if (!isValidEmailFormat(valor)) {
         setResetError('Ese correo no tiene un formato válido.');
         return;
       }

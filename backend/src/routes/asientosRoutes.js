@@ -113,9 +113,10 @@ async function getActiveHolds(rutaId, fecha) {
  * sin este cruce un asiento pagado volvería a aparecer libre.
  */
 async function getAsientosVendidos(rutaId, fecha) {
-  if (!mongoose.isValidObjectId(rutaId)) return new Set();
+  if (typeof rutaId !== 'string' || !/^[a-f\d]{24}$/i.test(rutaId)) return new Set();
+  const rutaObjectId = new mongoose.Types.ObjectId(rutaId);
 
-  const reservas = await Reserva.find({ ruta: rutaId, fecha: String(fecha), status: 'reserved' })
+  const reservas = await Reserva.find({ ruta: rutaObjectId, fecha: String(fecha), status: 'reserved' })
     .select('seatNumber seatNumbers')
     .lean();
 
@@ -343,6 +344,11 @@ router.post("/reservar", asyncHandler(async (req, res) => {
   const { rutaId, fecha, userId, clientId, companyName } = req.body;
   const asientos = normalizarAsientos(req.body);
 
+  if ((userId != null && typeof userId !== 'string')
+    || (clientId != null && typeof clientId !== 'string')) {
+    return res.status(400).json({ ok: false, error: 'El identificador del usuario no es válido' });
+  }
+
   if (!rutaId || !fecha || asientos.length === 0) {
     return res.status(400).json({
       ok: false,
@@ -350,7 +356,7 @@ router.post("/reservar", asyncHandler(async (req, res) => {
     });
   }
 
-  const owner = userId || clientId || 'guest';
+  const owner = userId?.trim() || clientId?.trim() || 'guest';
 
   const [vendidos, precioUnitario] = await Promise.all([
     getAsientosVendidos(rutaId, fecha),

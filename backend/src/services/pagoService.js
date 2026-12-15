@@ -6,6 +6,13 @@ const AppError = require('../utils/AppError');
 const { resumirMovimientos } = require('../utils/finanzas');
 const { seatApiUrl, PAGO_REQUEST_TIMEOUT_MS } = require('../config/externalApis');
 
+function validarOrderId(orderId) {
+  if (typeof orderId !== 'string' || !orderId.trim() || orderId.length > 255) {
+    throw new AppError('Identificador de pago inválido', 400);
+  }
+  return orderId.trim();
+}
+
 const encabezadoAdmin = () => {
   const token = process.env.SEAT_API_ADMIN_TOKEN;
   return token ? { 'x-admin-token': token } : {};
@@ -64,7 +71,8 @@ function normalizarPricing(pricing) {
 }
 
 async function buscarPagoDelUsuario(orderId, user) {
-  const pago = await Pago.findOne({ orderId });
+  const orderIdValidado = validarOrderId(orderId);
+  const pago = await Pago.findOne({ orderId: orderIdValidado });
   if (!pago || String(pago.user) !== String(user._id)) {
     throw new AppError('No encontramos ese pago en tu cuenta', 404);
   }
@@ -163,9 +171,10 @@ exports.crearOrden = async ({ user, holdIds, seatNumbers, origin }) => {
 };
 
 exports.capturarOrden = async ({ user, orderId }) => {
-  const pago = await buscarPagoDelUsuario(orderId, user);
+  const orderIdValidado = validarOrderId(orderId);
+  const pago = await buscarPagoDelUsuario(orderIdValidado, user);
   const resultado = await llamarApi('post', seatApiUrl('checkoutCapturarOrden'), {
-    data: { orderId, userId: String(user._id) }
+    data: { orderId: orderIdValidado, userId: String(user._id) }
   });
 
   pago.captureId = resultado.captureId;
@@ -177,7 +186,7 @@ exports.capturarOrden = async ({ user, orderId }) => {
     // usaba el botón "Aprobar" del panel admin), en vez de quedar pendiente
     // de que un administrador la revise manualmente.
     try {
-      await llamarApi('post', seatApiUrl('adminPagos', `/${encodeURIComponent(orderId)}/aprobar`), {
+      await llamarApi('post', seatApiUrl('adminPagos', `/${encodeURIComponent(orderIdValidado)}/aprobar`), {
         headers: encabezadoAdmin()
       });
     } catch (error) {
@@ -210,16 +219,18 @@ exports.listarPendientes = () => Pago.find({ estado: 'EN_REVISION' })
   .lean();
 
 async function buscarEnRevision(orderId) {
-  const pago = await Pago.findOne({ orderId });
+  const orderIdValidado = validarOrderId(orderId);
+  const pago = await Pago.findOne({ orderId: orderIdValidado });
   if (!pago) throw new AppError('Pago no encontrado', 404);
   if (pago.estado !== 'EN_REVISION') throw new AppError('Ese pago ya no está en revisión', 409);
   return pago;
 }
 
 exports.aprobar = async (orderId) => {
-  const pago = await buscarEnRevision(orderId);
+  const orderIdValidado = validarOrderId(orderId);
+  const pago = await buscarEnRevision(orderIdValidado);
 
-  await llamarApi('post', seatApiUrl('adminPagos', `/${encodeURIComponent(orderId)}/aprobar`), {
+  await llamarApi('post', seatApiUrl('adminPagos', `/${encodeURIComponent(orderIdValidado)}/aprobar`), {
     headers: encabezadoAdmin()
   });
 
@@ -231,10 +242,11 @@ exports.aprobar = async (orderId) => {
 };
 
 exports.rechazar = async (orderId, motivo) => {
-  const pago = await buscarEnRevision(orderId);
+  const orderIdValidado = validarOrderId(orderId);
+  const pago = await buscarEnRevision(orderIdValidado);
 
   try {
-    await llamarApi('post', seatApiUrl('adminPagos', `/${encodeURIComponent(orderId)}/rechazar`), {
+    await llamarApi('post', seatApiUrl('adminPagos', `/${encodeURIComponent(orderIdValidado)}/rechazar`), {
       headers: encabezadoAdmin(),
       data: { motivo }
     });

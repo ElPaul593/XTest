@@ -84,7 +84,7 @@ const authSchemas = {
   }).or('cedula', 'pasaporte'),
 
   recoveryConfirm: Joi.object({
-    recoveryId: Joi.string().required(),
+    recoveryId: Joi.string().hex().length(24).required(),
     code: Joi.string().length(6).pattern(/^\d+$/).required(),
     password: Joi.string().min(6).required()
   })
@@ -177,7 +177,7 @@ const reservaSchemas = {
     page: Joi.number().integer().min(1).optional().default(1),
     limit: Joi.number().integer().min(1).max(100).optional().default(10),
     status: Joi.string().valid('reserved', 'cancelled').optional(),
-    userId: Joi.string().optional(),
+    userId: Joi.string().hex().length(24).optional(),
     from: Joi.date().optional(),
     to: Joi.date().optional()
   })
@@ -305,9 +305,21 @@ const calificacionSchemas = {
   }),
 
   query: Joi.object({
-    tipo: Joi.string().optional(),
-    referencia: Joi.string().optional(),
-    usuario: Joi.string().optional()
+    tipo: Joi.string().valid('hotel', 'lugarTuristico').optional(),
+    referencia: Joi.string().hex().length(24).optional(),
+    usuario: Joi.string().hex().length(24).optional()
+  })
+};
+
+const recomendacionSchemas = {
+  guardados: Joi.object({
+    usuarioId: Joi.string().hex().length(24).optional(),
+    rutaId: Joi.string().hex().length(24).required()
+  }),
+
+  guardadosPorProvincia: Joi.object({
+    provinciaOrigen: Joi.string().trim().min(1).max(100).required(),
+    ciudadDestino: Joi.string().trim().min(1).max(100).required()
   })
 };
 
@@ -319,5 +331,6 @@ module.exports = {
   rutaSchemas,
   hotelSchemas,
   lugarTuristicoSchemas,
+  recomendacionSchemas,
   calificacionSchemas
 };

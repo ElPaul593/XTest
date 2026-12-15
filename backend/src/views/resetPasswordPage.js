@@ -166,11 +166,10 @@ ${body}
 }
 
 /**
- * Formulario de nueva contraseña. El token va en un campo oculto y se envía por
- * POST, nunca en la URL del submit, para que no acabe en el historial ni en los
- * logs del proxy.
+ * Formulario de nueva contraseña. No se refleja el token en el HTML: el POST se
+ * envía a la misma ruta y el backend lo obtiene del parámetro de ruta.
  */
-exports.renderResetForm = ({ token, nombre, appName, minutosValidez, frontendUrl, nonce }) => {
+exports.renderResetForm = ({ nombre, appName, minutosValidez, frontendUrl, nonce }) => {
   const attrNonce = nonce ? ` nonce="${escapeHtml(nonce)}"` : '';
   const saludo = nombre
     ? `Hola ${escapeHtml(nombre)}, elige tu nueva contraseña.`
@@ -184,8 +183,6 @@ exports.renderResetForm = ({ token, nombre, appName, minutosValidez, frontendUrl
 <div id="feedback" class="alert alert-error" style="display:none" role="alert"></div>
 
 <form id="reset-form" novalidate>
-  <input type="hidden" id="token" value="${escapeHtml(token)}" />
-
   <label for="password">Nueva contraseña</label>
   <input type="password" id="password" autocomplete="new-password" placeholder="Mínimo 6 caracteres" required />
 

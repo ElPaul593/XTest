@@ -4,9 +4,21 @@
  * como dentro del JWT. Aquí se guarda y se expone de forma consistente.
  */
 
+const SESSION_ROLES = new Set(['admin', 'user', 'agente', 'verificador']);
+const JWT_PATTERN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+
 export function setSession({ token, role } = {}) {
+  const normalizedRole = role ? (typeof role === 'string' ? role.trim().toLowerCase() : '') : '';
+
+  if (token && (typeof token !== 'string' || !JWT_PATTERN.test(token))) {
+    throw new TypeError('Token de sesión inválido');
+  }
+  if (role && !SESSION_ROLES.has(normalizedRole)) {
+    throw new TypeError('Rol de sesión inválido');
+  }
+
   if (token) localStorage.setItem('token', token);
-  if (role) localStorage.setItem('role', String(role).toLowerCase());
+  if (normalizedRole) localStorage.setItem('role', normalizedRole);
 }
 
 /**

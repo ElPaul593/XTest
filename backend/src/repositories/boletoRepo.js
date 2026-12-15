@@ -1,4 +1,7 @@
 const Boleto = require('../models/boletoModel');
+const pickAllowedFields = require('../utils/pickAllowedFields');
+
+const BOLETO_FIELDS = ['reserva', 'seatNumber', 'price'];
 
 /**
  * PATRÓN DE DISEÑO: Repository Pattern
@@ -13,6 +16,6 @@ const Boleto = require('../models/boletoModel');
 
 exports.findAll = async () => Boleto.find().lean();
 exports.create = async (data) => {
-  const b = new Boleto(data);
+  const b = new Boleto(pickAllowedFields(data, BOLETO_FIELDS));
   return b.save();
 };

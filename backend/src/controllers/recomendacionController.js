@@ -1,6 +1,7 @@
 const RecomendacionService = require('../services/recomendacionService');
 const User = require('../models/userModel');
 const { getProvinciaFromCedula } = require('../utils/provinciaUtils');
+const sanitizeLogValue = require('../utils/sanitizeLogValue');
 
 /**
  * PATRÓN DE DISEÑO: Service Layer Pattern (Controlador)
@@ -169,7 +170,7 @@ exports.getRecomendados = async (req, res) => {
           getProvinciaFromCedula(usuario?.cedula);
 
         if (provinciaUsuario) {
-          console.log(`[Recomendaciones] Usuario ${usuarioId} de provincia ${provinciaUsuario} buscando lugares en ${ciudad}`);
+          console.log(`[Recomendaciones] Usuario ${sanitizeLogValue(usuarioId)} de provincia ${sanitizeLogValue(provinciaUsuario)} buscando lugares en ${sanitizeLogValue(ciudad)}`);
           recomendados = await RecomendacionService.getRecomendadosPorProvincia(
             provinciaUsuario,
             ciudad,

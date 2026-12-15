@@ -27,7 +27,7 @@ const { calificacionSchemas } = require('../validations/schemas');
  *       401:
  *         description: No autorizado
  */
-router.get('/', authenticateToken, calificacionController.getAll);
+router.get('/', authenticateToken, validate(calificacionSchemas.query, 'query'), calificacionController.getAll);
 
 /**
  * @swagger

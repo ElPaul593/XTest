@@ -41,7 +41,7 @@ for (const [orig, [, nota]] of Object.entries(MAPA)) {
 
 /** [texto](ruta/ARCHIVO.md#ancla) -> [[nota#ancla|texto]] si el destino está en el vault. */
 function aWikilinks(md) {
-  return md.replace(/\[([^\]]+)\]\(([^)\s]+?\.md)(#[^)]*)?\)/g, (todo, texto, ruta, ancla) => {
+  return md.replace(/\[([^\]]+)\]\(([^)\s]+\.md)(#[^)]*)?\)/g, (todo, texto, ruta, ancla) => {
     const nota = POR_ARCHIVO[path.basename(decodeURIComponent(ruta))];
     if (!nota) return todo;
     const destino = nota + (ancla || '');
@@ -62,7 +62,7 @@ for (const [orig, [carpeta, nota]] of Object.entries(MAPA)) {
   contenido = aWikilinks(contenido);
 
   // Pie con el origen: el vault es una COPIA y conviene saber qué archivo manda.
-  contenido = contenido.replace(/\s*$/, '') +
+  contenido = contenido.trimEnd() +
     `\n\n---\n*Copia de \`XTest/${orig}\`. El original es la versión que manda: si cambia, vuelve a generar el vault.*\n`;
 
   fs.writeFileSync(path.join(dir, nota + '.md'), contenido, 'utf8');
@@ -103,7 +103,7 @@ repositorio \`XTest\`, organizados por tema.
 
 `;
 
-for (const carpeta of Object.keys(grupos).sort()) {
+for (const carpeta of Object.keys(grupos).sort((a, b) => a.localeCompare(b, 'es'))) {
   indice += `## ${carpeta}\n\n${DESCRIPCION[carpeta] || ''}\n\n`;
   for (const [nota, orig] of grupos[carpeta]) indice += `- [[${nota}]] — \`${orig}\`\n`;
   indice += '\n';
@@ -113,4 +113,6 @@ fs.writeFileSync(path.join(VAULT, '00 Inicio.md'), indice, 'utf8');
 
 console.log(`Vault creado en ${VAULT}`);
 console.log(`  notas copiadas: ${copiados.length} + índice`);
-for (const c of Object.keys(grupos).sort()) console.log(`  ${c}: ${grupos[c].length}`);
+for (const c of Object.keys(grupos).sort((a, b) => a.localeCompare(b, 'es'))) {
+  console.log(`  ${c}: ${grupos[c].length}`);
+}
