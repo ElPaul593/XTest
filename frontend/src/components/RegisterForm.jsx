@@ -8,6 +8,7 @@ import { PAISES } from '../constants/paises';
 import { getCodigoTelefonico } from '../constants/codigosTelefonicos';
 import PasswordInput from './PasswordInput';
 import Icon from './Icon';
+import isValidEmailFormat from '../utils/isValidEmailFormat';
 
 export default function RegisterForm() {
   const [activeTab, setActiveTab] = useState('nacional'); // 'nacional' o 'extranjero'
@@ -184,7 +185,7 @@ export default function RegisterForm() {
   const emailError = useMemo(() => {
     if (!touched.email) return null;
     if (!email.trim()) return 'El correo electrónico es requerido';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return 'Ingrese un correo electrónico válido';
+    if (!isValidEmailFormat(email)) return 'Ingrese un correo electrónico válido';
     return null;
   }, [email, touched.email]);
 

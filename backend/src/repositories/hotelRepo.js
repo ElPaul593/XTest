@@ -1,5 +1,23 @@
 const mongoose = require('mongoose');
 const Hotel = require('../models/hotelModel');
+const pickAllowedFields = require('../utils/pickAllowedFields');
+
+const HOTEL_FIELDS = [
+  'nombre',
+  'ciudad',
+  'direccion',
+  'descripcion',
+  'telefono',
+  'email',
+  'precioPromedio',
+  'googlePlaceId',
+  'ratingGoogle',
+  'totalRatingsGoogle',
+  'fotoUrl',
+  'lat',
+  'lng',
+  'fechaSincronizacion'
+];
 
 /**
  * PATRÓN DE DISEÑO: Repository Pattern
@@ -41,7 +59,7 @@ exports.findById = async (id) => {
 };
 
 exports.create = async (data) => {
-  const hotel = new Hotel(data);
+  const hotel = new Hotel(pickAllowedFields(data, HOTEL_FIELDS));
   return hotel.save();
 };
 
@@ -112,7 +130,7 @@ exports.bulkUpsertGoogleHotels = async (hotelesGoogle = [], ciudad) => {
 exports.updateById = async (id, data) => {
   return Hotel.findByIdAndUpdate(
     id,
-    { $set: data },
+    { $set: pickAllowedFields(data, HOTEL_FIELDS) },
     { new: true, runValidators: true }
   ).lean();
 };

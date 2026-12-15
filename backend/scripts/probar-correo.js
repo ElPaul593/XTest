@@ -14,6 +14,7 @@
 require('dotenv').config();
 
 const MailerService = require('../src/services/mailerService');
+const sanitizeLogValue = require('../src/utils/sanitizeLogValue');
 
 const destino = process.argv[2];
 
@@ -27,13 +28,13 @@ if (!destino) {
   const diag = await MailerService.diagnostico();
 
   console.log(`  API consumidora : ${diag.apiConsumidora.disponible ? 'disponible' : 'NO'}` +
-    (diag.apiConsumidora.motivo ? `  (${diag.apiConsumidora.motivo})` : ''));
-  console.log(`  SMTP            : ${diag.smtp.configurado ? `configurado (${diag.smtp.host})` : 'NO configurado'}`);
-  console.log(`  Archivo local   : ${diag.archivoLocal.disponible ? diag.archivoLocal.carpeta : 'deshabilitado (producción)'}`);
-  console.log(`  Entorno         : ${diag.entorno}`);
+    (diag.apiConsumidora.motivo ? `  (${sanitizeLogValue(diag.apiConsumidora.motivo)})` : ''));
+  console.log(`  SMTP            : ${diag.smtp.configurado ? `configurado (${sanitizeLogValue(diag.smtp.host)})` : 'NO configurado'}`);
+  console.log(`  Archivo local   : ${diag.archivoLocal.disponible ? sanitizeLogValue(diag.archivoLocal.carpeta) : 'deshabilitado (producción)'}`);
+  console.log(`  Entorno         : ${sanitizeLogValue(diag.entorno)}`);
 
   console.log('\n── Enviando correo de prueba ───────────────────────────────');
-  console.log(`  Destino: ${destino}`);
+  console.log(`  Destino: ${sanitizeLogValue(destino)}`);
 
   const resultado = await MailerService.enviarCorreo({
     to: destino,
@@ -47,7 +48,7 @@ if (!destino) {
   console.log('');
 
   if (!resultado.ok) {
-    console.error(`  ✖ No se pudo enviar: ${resultado.detalle || resultado.error}\n`);
+    console.error(`  ✖ No se pudo enviar: ${sanitizeLogValue(resultado.detalle || resultado.error)}\n`);
     process.exit(1);
   }
 
@@ -58,9 +59,9 @@ if (!destino) {
     process.exit(0);
   }
 
-  console.log(`  ✓ Enviado vía ${resultado.via}. Revisa la bandeja de ${destino}`);
+  console.log(`  ✓ Enviado vía ${sanitizeLogValue(resultado.via)}. Revisa la bandeja de ${sanitizeLogValue(destino)}`);
   console.log('    (mira también la carpeta de spam la primera vez).\n');
 })().catch((err) => {
-  console.error('\n  ✖ Error inesperado:', err.message, '\n');
+  console.error('\n  ✖ Error inesperado:', sanitizeLogValue(err?.message || err), '\n');
   process.exit(1);
 });

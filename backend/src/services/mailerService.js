@@ -4,6 +4,7 @@ const axios = require('axios');
 const nodemailer = require('nodemailer');
 const AppError = require('../utils/AppError');
 const { EXTERNAL_API_URL } = require('../config/externalApis');
+const trimTrailingSlashes = require('../utils/trimTrailingSlashes');
 
 /**
  * Envío de correo con CADENA DE TRANSPORTES.
@@ -59,7 +60,7 @@ const BREVO_SENDER_NAME = process.env.BREVO_SENDER_NAME || APP_NAME;
 const BREVO_API_URL = 'https://api.brevo.com/v3/smtp/email';
 
 function buildUrl() {
-  const base = String(MAIL_API_URL || '').replace(/\/+$/, '');
+  const base = trimTrailingSlashes(MAIL_API_URL);
   const path = String(MAIL_API_PATH || '').startsWith('/')
     ? MAIL_API_PATH
     : `/${MAIL_API_PATH}`;

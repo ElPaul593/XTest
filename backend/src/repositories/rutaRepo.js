@@ -1,6 +1,9 @@
 const Ruta = require('../models/rutaModel');
 const Reserva = require('../models/reservaModel');
 const Hold = require('../models/holdModel');
+const pickAllowedFields = require('../utils/pickAllowedFields');
+
+const RUTA_FIELDS = ['name', 'from', 'to', 'seats', 'price', 'duration', 'horaSalida', 'salidas'];
 
 /**
  * PATRÓN DE DISEÑO: Repository Pattern
@@ -52,13 +55,13 @@ exports.findByEndpoints = async (from, to, excludeId = null) => {
 exports.findById = async (id) => Ruta.findById(id).lean();
 
 exports.create = async (data) => {
-  const r = new Ruta(data);
+  const r = new Ruta(pickAllowedFields(data, RUTA_FIELDS));
   return r.save();
 };
 
 exports.updateById = async (id, data) => Ruta.findByIdAndUpdate(
   id,
-  { $set: data },
+  { $set: pickAllowedFields(data, RUTA_FIELDS) },
   { new: true, runValidators: true }
 ).lean();
 

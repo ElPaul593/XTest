@@ -164,7 +164,7 @@ exports.enviarBoletoPorCorreo = async (reservaId) => {
   const emailDestino = reservaObj?.user?.email;
 
   if (!emailDestino) {
-    console.error(`[boletoEmailService] La reserva ${reservaId} no tiene un email de usuario asociado.`);
+    console.error('[boletoEmailService] La reserva no tiene un email de usuario asociado.');
     return { ok: false };
   }
 
@@ -202,7 +202,7 @@ exports.enviarBoletoPorCorreo = async (reservaId) => {
   // El respaldo local solo guarda el HTML y no entrega el PDF al destinatario.
   const enviadoAlDestinatario = envio.ok && ['brevo-api', 'api-consumidora', 'smtp'].includes(envio.via);
   if (!enviadoAlDestinatario) {
-    console.error(`[boletoEmailService] No se pudo enviar el boleto de la reserva ${reservaId}.`);
+    console.error('[boletoEmailService] No se pudo enviar el boleto de la reserva.');
     return { ok: false };
   }
 

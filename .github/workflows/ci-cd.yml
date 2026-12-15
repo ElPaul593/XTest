@@ -16,7 +16,8 @@ concurrency:
 
 jobs:
   backend:
-    name: Backend lint and tests
+    name: Backend lint, tests and SonarQube quality gate
+    needs: frontend
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -24,6 +25,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -32,17 +35,68 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Install dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts
+
+      - name: Prepare required native and test binaries
+        run: |
+          npm rebuild bcrypt --ignore-scripts=false
+          npm rebuild mongodb-memory-server --ignore-scripts=false
 
       - name: Run lint
         run: npm run lint
 
       - name: Run tests
-        run: npm test -- --runInBand
+        run: npm run test:coverage -- --runInBand --coverageReporters=lcov --coverageReporters=text-summary
         env:
           NODE_ENV: test
           JWT_SECRET: ci-test-secret
+
+      - name: Normalize backend coverage paths
+        working-directory: .
+        run: sed -i 's|^SF:|SF:backend/|' backend/coverage/lcov.info
+
+      - name: Confirm LCOV report exists
+        working-directory: .
+        run: test -s backend/coverage/lcov.info
+
+      - name: Save coverage evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xtest-backend-coverage
+          path: backend/coverage/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Download frontend coverage evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: xtest-frontend-coverage
+          path: frontend/coverage
+
+      - name: Validate SonarQube configuration
+        working-directory: .
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+          SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
+        run: |
+          if [ -z "$SONAR_TOKEN" ] || [ -z "$SONAR_PROJECT_KEY" ] || [ -z "$SONAR_ORGANIZATION" ]; then
+            echo "::error::Configure SONAR_TOKEN, SONAR_PROJECT_KEY and SONAR_ORGANIZATION before running this required quality gate."
+            exit 1
+          fi
+
+      - name: SonarQube Cloud scan with quality gate
+        uses: SonarSource/sonarqube-scan-action@fd88b7d7ccbaefd23d8f36f73b59db7a3d246602 # v6
+        with:
+          args: >
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
+            -Dsonar.qualitygate.wait=true
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: https://sonarcloud.io
 
   frontend:
     name: Frontend build
@@ -61,8 +115,25 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Install dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts
+
+      - name: Prepare esbuild binary
+        run: npm rebuild esbuild --ignore-scripts=false
+
+      - name: Run frontend unit tests with coverage
+        run: npm run test:coverage
+
+      - name: Normalize frontend coverage paths
+        run: sed -i 's|^SF:|SF:frontend/|' coverage/lcov.info
+
+      - name: Save frontend coverage evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: xtest-frontend-coverage
+          path: frontend/coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Build frontend
         run: npm run build

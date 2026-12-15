@@ -15,13 +15,13 @@ function validarCedulaEcuatoriana(cedula) {
   }
 
   // Verificar que los dos primeros dígitos provincia estén entre 01 y 24
-  const provincia = parseInt(cedulaStr.substring(0, 2), 10);
+  const provincia = Number.parseInt(cedulaStr.substring(0, 2), 10);
   if (provincia < 1 || provincia > 24) {
     return false;
   }
 
   // Verificar que el tercer dígito esté entre 0 y 5
-  const tercerDigito = parseInt(cedulaStr[2], 10);
+  const tercerDigito = Number.parseInt(cedulaStr[2], 10);
   if (tercerDigito < 0 || tercerDigito > 5) {
     return false;
   }
@@ -32,7 +32,7 @@ function validarCedulaEcuatoriana(cedula) {
 
   // Multiplicar los primeros 9 dígitos por los coeficientes
   for (let i = 0; i < 9; i++) {
-    let valor = parseInt(cedulaStr[i], 10) * coeficientes[i];
+    let valor = Number.parseInt(cedulaStr[i], 10) * coeficientes[i];
     
     // Si el resultado es mayor a 9, restar 9
     if (valor > 9) {
@@ -52,7 +52,7 @@ function validarCedulaEcuatoriana(cedula) {
   }
 
   // Comparar con el décimo dígito de la cédula
-  const digitoVerificadorCedula = parseInt(cedulaStr[9], 10);
+  const digitoVerificadorCedula = Number.parseInt(cedulaStr[9], 10);
   
   return digitoVerificador === digitoVerificadorCedula;
 }
