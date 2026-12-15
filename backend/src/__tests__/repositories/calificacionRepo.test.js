@@ -21,11 +21,13 @@ describe('CalificacionRepo query inputs', () => {
     const reference = new mongoose.Types.ObjectId();
 
     await CalificacionRepo.findByTipoYReferencia('hotel', reference.toHexString());
+    await CalificacionRepo.findByTipoYReferencia('hotel', reference);
 
     expect(Calificacion.find).toHaveBeenCalledWith({
       tipo: 'hotel',
       referencia: expect.any(mongoose.Types.ObjectId)
     });
+    expect(Calificacion.find).toHaveBeenCalledTimes(2);
   });
 
   test('rejects operator objects in type and reference searches before querying MongoDB', async () => {

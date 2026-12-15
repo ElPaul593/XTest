@@ -31,12 +31,18 @@ describe('RecommendationCore saved-query filters', () => {
     LugaresRecomendados.find.mockClear();
     await expect(RecommendationCore.getRecomendadosGuardados({ $ne: null }, routeId.toHexString()))
       .rejects.toThrow('usuarioId debe ser un ObjectId válido');
+    await expect(RecommendationCore.getRecomendadosGuardados(userId.toHexString(), { $ne: null }))
+      .rejects.toThrow('rutaId debe ser un ObjectId válido');
     expect(LugaresRecomendados.find).not.toHaveBeenCalled();
   });
 
   test('rejects operator objects in province and city filters', async () => {
     await expect(RecommendationCore.getRecomendadosPorProvinciaYDestino({ $ne: null }, 'Quito'))
       .rejects.toThrow('provinciaOrigen debe ser un texto válido');
+    await expect(RecommendationCore.getRecomendadosPorProvinciaYDestino('Pichincha', { $ne: null }))
+      .rejects.toThrow('ciudadDestino debe ser un texto válido');
+    await expect(RecommendationCore.getRecomendadosPorProvinciaYDestino('Pichincha', '   '))
+      .rejects.toThrow('ciudadDestino debe ser un texto válido');
 
     expect(LugaresRecomendados.find).not.toHaveBeenCalled();
   });

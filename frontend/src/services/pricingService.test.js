@@ -20,6 +20,11 @@ describe('getPricing', () => {
       cantidad: 0,
       total: 0
     });
+    await expect(getPricing(-1)).resolves.toMatchObject({
+      ok: false,
+      cantidad: 0,
+      total: 0
+    });
     expect(axios.post).not.toHaveBeenCalled();
   });
 
@@ -49,5 +54,19 @@ describe('getPricing', () => {
       error: 'No se pudo obtener el precio vigente de la ruta'
     });
     expect(errorLog).toHaveBeenCalled();
+    errorLog.mockRestore();
+  });
+
+  it('sanitizes unusual API error values before logging', async () => {
+    axios.post.mockRejectedValueOnce({ message: 'request\u0000failed' });
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await expect(getPricing(1)).resolves.toMatchObject({ ok: false });
+
+    expect(errorLog).toHaveBeenCalledWith(
+      '[PricingService] Error calculando precio:',
+      'request failed'
+    );
+    errorLog.mockRestore();
   });
 });

@@ -27,6 +27,39 @@ describe('GoogleSignInButton', () => {
     delete window.google;
   });
 
+  it('reports an error when the backend configuration request fails', async () => {
+    getGoogleConfig.mockRejectedValueOnce(new Error('network failure'));
+    const onError = vi.fn();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    render(<GoogleSignInButton onCredential={vi.fn()} onError={onError} />);
+
+    await waitFor(() => {
+      expect(onError).toHaveBeenCalledWith('No se pudo verificar la configuración de Google.');
+    });
+    expect(document.querySelector('.google-signin .error')).toBeTruthy();
+  });
+
+  it('disables the button when the backend is unavailable and no cached id exists', async () => {
+    getGoogleConfig.mockResolvedValueOnce({ sinRespuesta: true });
+
+    const { container } = render(<GoogleSignInButton onCredential={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(container.firstChild).toBeNull();
+    });
+  });
+
+  it('disables the button when Google sign-in is not configured', async () => {
+    getGoogleConfig.mockResolvedValueOnce({ habilitado: false, clientId: null });
+
+    const { container } = render(<GoogleSignInButton onCredential={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(container.firstChild).toBeNull();
+    });
+  });
+
   it('initializes GIS from the backend config without persisting the client id', async () => {
     getGoogleConfig.mockResolvedValue({
       habilitado: true,

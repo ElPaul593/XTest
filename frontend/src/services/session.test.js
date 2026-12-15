@@ -43,6 +43,9 @@ describe('session storage', () => {
     setSession({ token: createToken({ role: 'owner' }) });
     expect(getRole()).toBeNull();
 
+    localStorage.setItem('token', createToken({}));
+    expect(getRole()).toBeNull();
+
     localStorage.setItem('token', 'header.invalid.signature');
     expect(getRole()).toBeNull();
   });

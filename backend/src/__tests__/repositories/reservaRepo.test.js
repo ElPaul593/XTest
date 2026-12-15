@@ -3,6 +3,7 @@ jest.mock('../../models/reservaModel', () => ({
   countDocuments: jest.fn()
 }));
 
+const mongoose = require('mongoose');
 const Reserva = require('../../models/reservaModel');
 const ReservaRepo = require('../../repositories/reservaRepo');
 
@@ -19,5 +20,45 @@ describe('ReservaRepo query filters', () => {
 
     expect(Reserva.find).not.toHaveBeenCalled();
     expect(Reserva.countDocuments).not.toHaveBeenCalled();
+  });
+
+  test('casts valid user ids and combines status and date filters', async () => {
+    const userId = new mongoose.Types.ObjectId();
+    const query = {
+      populate: jest.fn().mockReturnThis(),
+      lean: jest.fn().mockReturnThis(),
+      skip: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockReturnThis(),
+      sort: jest.fn().mockResolvedValue([{ _id: 'reserva-1' }])
+    };
+    Reserva.find.mockReturnValue(query);
+    Reserva.countDocuments.mockResolvedValue(1);
+
+    const result = await ReservaRepo.findAll({
+      page: 2,
+      limit: 5,
+      status: 'reserved',
+      userId: userId.toHexString(),
+      from: '2026-01-01',
+      to: '2026-01-31'
+    });
+
+    const filter = Reserva.find.mock.calls[0][0];
+    expect(filter).toEqual({
+      status: 'reserved',
+      user: expect.any(mongoose.Types.ObjectId),
+      createdAt: {
+        $gte: new Date('2026-01-01'),
+        $lte: new Date('2026-01-31')
+      }
+    });
+    expect(filter.user.toHexString()).toBe(userId.toHexString());
+    expect(query.skip).toHaveBeenCalledWith(5);
+    expect(result.pagination).toEqual({
+      page: 2,
+      limit: 5,
+      total: 1,
+      totalPages: 1
+    });
   });
 });
