@@ -1,6 +1,5 @@
 const LugarTuristico = require('../models/lugarTuristicoModel');
 const pickAllowedFields = require('../utils/pickAllowedFields');
-const sanitizeLogValue = require('../utils/sanitizeLogValue');
 
 const LUGAR_TURISTICO_FIELDS = [
   'nombre',
@@ -49,7 +48,7 @@ exports.findByCiudad = async (ciudad) => {
     ciudad: { $regex: new RegExp(`^${ciudadEscapada}$`, 'i') }
   }).sort({ createdAt: -1 }).lean();
   
-  console.log(`Buscando lugares para ciudad: "${sanitizeLogValue(ciudadNormalizada)}", encontrados: ${lugares.length}`);
+  console.log(`Buscando lugares turísticos, encontrados: ${lugares.length}`);
   
   return lugares;
 };

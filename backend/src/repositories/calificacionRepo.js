@@ -2,16 +2,17 @@ const mongoose = require('mongoose');
 const Calificacion = require('../models/calificacionModel');
 const pickAllowedFields = require('../utils/pickAllowedFields');
 
-const TIPOS_CALIFICACION = new Set(['hotel', 'lugarTuristico']);
+const TIPOS_CALIFICACION = Object.freeze({
+  hotel: 'hotel',
+  lugarTuristico: 'lugarTuristico'
+});
 const CALIFICACION_CREATE_FIELDS = ['usuario', 'tipo', 'referencia', 'calificacion', 'recomendacion'];
 const CALIFICACION_UPDATE_FIELDS = ['calificacion', 'recomendacion'];
 
 const validarTipo = (tipo) => {
-  if (typeof tipo !== 'string' || !TIPOS_CALIFICACION.has(tipo)) {
-    throw new TypeError('Tipo de calificación inválido');
-  }
-
-  return tipo;
+  if (tipo === 'hotel') return TIPOS_CALIFICACION.hotel;
+  if (tipo === 'lugarTuristico') return TIPOS_CALIFICACION.lugarTuristico;
+  throw new TypeError('Tipo de calificación inválido');
 };
 
 const validarObjectId = (valor, campo) => {
@@ -46,7 +47,10 @@ exports.findByTipoYReferencia = async (tipo, referencia) => {
   const tipoValidado = validarTipo(tipo);
   const referenciaValidada = validarObjectId(referencia, 'referencia');
 
-  return Calificacion.find({ tipo: tipoValidado, referencia: referenciaValidada })
+  return Calificacion.find(mongoose.sanitizeFilter({
+    tipo: tipoValidado,
+    referencia: referenciaValidada
+  }))
     .populate('usuario', 'nombre apellido paisOrigen provincia cedula')
     .sort({ fecha: -1 })
     .lean();
@@ -64,7 +68,10 @@ exports.findByTipoYReferenciaIn = async (tipo, referencias = []) => {
     validarObjectId(referencia, 'referencia')
   ));
 
-  return Calificacion.find({ tipo: tipoValidado, referencia: { $in: referenciasValidadas } })
+  return Calificacion.find(mongoose.sanitizeFilter({
+    tipo: tipoValidado,
+    referencia: mongoose.trusted({ $in: referenciasValidadas })
+  }))
     .populate('usuario', 'nombre apellido paisOrigen provincia cedula')
     .sort({ fecha: -1 })
     .lean();
@@ -73,7 +80,7 @@ exports.findByTipoYReferenciaIn = async (tipo, referencias = []) => {
 exports.findByUsuario = async (usuarioId) => {
   const usuarioValidado = validarObjectId(usuarioId, 'usuario');
 
-  return Calificacion.find({ usuario: usuarioValidado })
+  return Calificacion.find(mongoose.sanitizeFilter({ usuario: usuarioValidado }))
     .populate('usuario', 'nombre apellido paisOrigen provincia cedula')
     .sort({ fecha: -1 })
     .lean();

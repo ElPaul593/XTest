@@ -8,7 +8,6 @@ const {
   getProvinciaFromCedula
 } = require('../utils/provinciaUtils');
 const LugaresRecomendados = require('../models/lugaresRecomendadosModel');
-const sanitizeLogValue = require('../utils/sanitizeLogValue');
 
 function validarObjectId(valor, campo) {
   if (valor instanceof mongoose.Types.ObjectId) return valor;
@@ -273,7 +272,7 @@ exports.getRecomendadosPorProvincia = async (provinciaOrigen, ciudadDestino, usu
       return lugar;
     });
     
-    console.log(`[RecommendationCore] Retornando ${resultado.length} recomendaciones para ${sanitizeLogValue(provinciaOrigen)} -> ${sanitizeLogValue(ciudadDestino)}`);
+    console.log(`[RecommendationCore] Retornando ${resultado.length} recomendaciones`);
     return resultado;
 
   } catch (error) {

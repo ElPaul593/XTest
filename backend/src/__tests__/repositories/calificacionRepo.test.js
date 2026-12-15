@@ -44,10 +44,10 @@ describe('CalificacionRepo query inputs', () => {
 
     await CalificacionRepo.findByTipoYReferenciaIn('lugarTuristico', [reference.toHexString()]);
 
-    expect(Calificacion.find).toHaveBeenCalledWith({
-      tipo: 'lugarTuristico',
-      referencia: { $in: [expect.any(mongoose.Types.ObjectId)] }
-    });
+    const filter = Calificacion.find.mock.calls[0][0];
+    expect(filter.tipo).toBe('lugarTuristico');
+    expect(filter.referencia.$in).toHaveLength(1);
+    expect(filter.referencia.$in[0].toHexString()).toBe(reference.toHexString());
 
     Calificacion.find.mockClear();
     await expect(CalificacionRepo.findByTipoYReferenciaIn('hotel', [{ $ne: null }]))

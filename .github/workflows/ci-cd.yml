@@ -17,6 +17,7 @@ concurrency:
 jobs:
   backend:
     name: Backend lint, tests and SonarQube quality gate
+    needs: frontend
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -51,6 +52,10 @@ jobs:
           NODE_ENV: test
           JWT_SECRET: ci-test-secret
 
+      - name: Normalize backend coverage paths
+        working-directory: .
+        run: sed -i 's|^SF:|SF:backend/|' backend/coverage/lcov.info
+
       - name: Confirm LCOV report exists
         working-directory: .
         run: test -s backend/coverage/lcov.info
@@ -63,6 +68,12 @@ jobs:
           path: backend/coverage/
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Download frontend coverage evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: xtest-frontend-coverage
+          path: frontend/coverage
 
       - name: Validate SonarQube configuration
         working-directory: .
@@ -109,6 +120,20 @@ jobs:
 
       - name: Prepare esbuild binary
         run: npm rebuild esbuild --ignore-scripts=false
+
+      - name: Run frontend unit tests with coverage
+        run: npm run test:coverage
+
+      - name: Normalize frontend coverage paths
+        run: sed -i 's|^SF:|SF:frontend/|' coverage/lcov.info
+
+      - name: Save frontend coverage evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: xtest-frontend-coverage
+          path: frontend/coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Build frontend
         run: npm run build

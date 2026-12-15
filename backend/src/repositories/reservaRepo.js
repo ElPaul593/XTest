@@ -152,7 +152,7 @@ exports.create = async (data) => {
     }
     throw err;
   } finally {
-    if (session) session.endSession();
+    if (session) await session.endSession();
   }
 };
 

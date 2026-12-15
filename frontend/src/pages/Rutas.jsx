@@ -287,7 +287,7 @@ export default function Rutas() {
       return;
     }
     if (!rutaFoco && busquedaConcreta && rutasMostradas.length > 0) {
-      enfocarRuta(rutasMostradas[0]);
+      void enfocarRuta(rutasMostradas[0]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rutasMostradas, busquedaConcreta]);

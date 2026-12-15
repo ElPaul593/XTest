@@ -16,7 +16,7 @@ import { getGoogleConfig } from '../services/auth';
  * backend ya estaba despierto y aparecía. Ahora el `clientId` sale, por orden:
  *
  *   1. de `VITE_GOOGLE_CLIENT_ID` (se hornea en el build; es público por diseño),
- *   2. del último valor bueno guardado en este navegador,
+ *   2. del último valor bueno recibido durante esta sesión de la aplicación,
  *   3. del backend, con un tiempo de espera largo y reintentos.
  *
  * Con 1 o 2 el botón se pinta al instante, y el backend solo confirma.
@@ -31,24 +31,15 @@ import { getGoogleConfig } from '../services/auth';
  * @param {boolean}  [separador]   Pinta el «o» encima (en el login va debajo del formulario).
  */
 
-const CLAVE_CACHE = 'googleClientId';
 const CLIENT_ID_BUILD = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
+let clientIdCache = CLIENT_ID_BUILD;
 
 function leerCache() {
-  try {
-    return localStorage.getItem(CLAVE_CACHE) || '';
-  } catch {
-    return '';
-  }
+  return clientIdCache;
 }
 
 function guardarCache(clientId) {
-  try {
-    if (clientId) localStorage.setItem(CLAVE_CACHE, clientId);
-    else localStorage.removeItem(CLAVE_CACHE);
-  } catch {
-    /* almacenamiento bloqueado: solo se pierde la caché */
-  }
+  clientIdCache = clientId || '';
 }
 
 /** Carga el script de GIS una sola vez, aunque haya varios botones. */

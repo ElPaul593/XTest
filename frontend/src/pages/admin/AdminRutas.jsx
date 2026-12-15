@@ -147,7 +147,14 @@ export default function AdminRutas() {
   useEffect(() => { load(); }, [load]);
 
   const [terminales, setTerminales] = useState([]);
-  useEffect(() => { getTerminales().then(setTerminales); }, []);
+  useEffect(() => {
+    getTerminales()
+      .then(setTerminales)
+      .catch((error) => {
+        console.error('[AdminRutas] No se pudieron cargar las terminales', error);
+        setError('No se pudieron cargar las terminales.');
+      });
+  }, []);
 
   useEffect(() => {
     getCiudadesRutas().then(setCiudades).catch(() => setCiudades([]));
