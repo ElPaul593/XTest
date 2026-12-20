@@ -47,7 +47,7 @@ export default function Profile() {
     
     // Simular carga de datos
     // Obtener datos reales del usuario autenticado
-    (async () => {
+    void (async () => {
       try {
         const me = await getCurrentUser();
         setUser(me);
@@ -274,41 +274,41 @@ export default function Profile() {
           <div className="profile-info">
             {user.cedula ? (
               <div className="info-group">
-                <label>Cédula:</label>
+                <span className="info-group-label">Cédula:</span>
                 <span>{user.cedula}</span>
               </div>
             ) : (
               <div className="info-group">
-                <label>Pasaporte:</label>
+                <span className="info-group-label">Pasaporte:</span>
                 <span>{user.pasaporte || 'No especificado'}</span>
               </div>
             )}
             <div className="info-group">
-              <label>Correo electrónico:</label>
+              <span className="info-group-label">Correo electrónico:</span>
               <span>{user.email || 'No especificado'}</span>
             </div>
             <div className="info-group">
-              <label>Nombre:</label>
+              <span className="info-group-label">Nombre:</span>
               <span>{user.nombre}</span>
             </div>
             <div className="info-group">
-              <label>Apellido:</label>
+              <span className="info-group-label">Apellido:</span>
               <span>{user.apellido}</span>
             </div>
             <div className="info-group">
-              <label>Teléfono:</label>
+              <span className="info-group-label">Teléfono:</span>
               <span>{user.telefono}</span>
             </div>
             <div className="info-group">
-              <label>País de origen:</label>
+              <span className="info-group-label">País de origen:</span>
               <span>{user.paisOrigen || 'No especificado'}</span>
             </div>
             <div className="info-group">
-              <label>Fecha de registro:</label>
+              <span className="info-group-label">Fecha de registro:</span>
               <span>{user.createdAt ? new Date(user.createdAt).toLocaleDateString() : ''}</span>
             </div>
             <div className="info-group">
-              <label>Preferencias:</label>
+              <span className="info-group-label">Preferencias:</span>
               <span>{user.preferencias?.length ? user.preferencias.join(', ') : 'No especificadas'}</span>
             </div>
           </div>
@@ -316,8 +316,9 @@ export default function Profile() {
           <form onSubmit={handleUpdateProfile} className="profile-form">
             {user.cedula ? (
               <div className="form-group">
-                <label>Cédula:</label>
+                <label htmlFor="profile-cedula">Cédula:</label>
                 <input 
+                  id="profile-cedula"
                   type="text" 
                   value={user.cedula} 
                   disabled 
@@ -327,8 +328,9 @@ export default function Profile() {
               </div>
             ) : (
               <div className="form-group">
-                <label>Pasaporte:</label>
+                <label htmlFor="profile-pasaporte">Pasaporte:</label>
                 <input 
+                  id="profile-pasaporte"
                   type="text" 
                   value={user.pasaporte || ''} 
                   disabled 
@@ -339,8 +341,9 @@ export default function Profile() {
             )}
             
             <div className="form-group">
-              <label>País de origen:</label>
+              <label htmlFor="profile-pais-origen">País de origen:</label>
               <input 
+                id="profile-pais-origen"
                 type="text" 
                 value={user.paisOrigen || ''} 
                 disabled 
@@ -350,8 +353,9 @@ export default function Profile() {
             </div>
             
             <div className="form-group">
-              <label>Correo electrónico:</label>
+              <label htmlFor="profile-email">Correo electrónico:</label>
               <input
+                id="profile-email"
                 type="email"
                 name="email"
                 value={formData.email}
@@ -361,8 +365,9 @@ export default function Profile() {
             </div>
 
             <div className="form-group">
-              <label>Nombre:</label>
+              <label htmlFor="profile-nombre">Nombre:</label>
               <input
+                id="profile-nombre"
                 type="text"
                 name="nombre"
                 value={formData.nombre}
@@ -372,8 +377,9 @@ export default function Profile() {
             </div>
             
             <div className="form-group">
-              <label>Apellido:</label>
+              <label htmlFor="profile-apellido">Apellido:</label>
               <input
+                id="profile-apellido"
                 type="text"
                 name="apellido"
                 value={formData.apellido}
@@ -383,8 +389,9 @@ export default function Profile() {
             </div>
             
             <div className="form-group">
-              <label>Teléfono:</label>
+              <label htmlFor="profile-telefono">Teléfono:</label>
               <input
+                id="profile-telefono"
                 type="text"
                 name="telefono"
                 value={formData.telefono}
@@ -394,7 +401,7 @@ export default function Profile() {
             </div>
 
             <div className="form-group profile-preferences">
-              <label>Preferencias de destinos turísticos:</label>
+              <p className="profile-form-label">Preferencias de destinos turísticos:</p>
               <div className="preference-options">
                 {opcionesPreferencias.map((preferencia) => (
                   <label
@@ -445,8 +452,9 @@ export default function Profile() {
               {changePassword && (
                 <div className="password-change-fields">
                   <div className="form-group password-change-group">
-                    <label>Contraseña actual:</label>
+                    <label htmlFor="currentPassword">Contraseña actual:</label>
                     <PasswordInput
+                      id="currentPassword"
                       name="currentPassword"
                       autoComplete="current-password"
                       value={formData.currentPassword}
@@ -460,8 +468,9 @@ export default function Profile() {
                   </div>
 
                   <div className="form-group password-change-group">
-                    <label>Nueva Contraseña:</label>
+                    <label htmlFor="password">Nueva Contraseña:</label>
                     <PasswordInput
+                      id="password"
                       name="password"
                       autoComplete="new-password"
                       value={formData.password}
@@ -471,8 +480,9 @@ export default function Profile() {
                   </div>
 
                   <div className="form-group password-change-group">
-                    <label>Repetir nueva contraseña:</label>
+                    <label htmlFor="passwordConfirmation">Repetir nueva contraseña:</label>
                     <PasswordInput
+                      id="passwordConfirmation"
                       name="passwordConfirmation"
                       autoComplete="new-password"
                       value={formData.passwordConfirmation}

@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "serve": "vite preview",
     "start": "serve dist -s -l 3001"
   },
@@ -21,8 +23,12 @@
     "serve": "^14.2.0"
   },
   "devDependencies": {
+    "@testing-library/react": "^16.3.3",
     "@vitejs/plugin-react": "^5.0.4",
+    "@vitest/coverage-v8": "^2.1.9",
     "baseline-browser-mapping": "^2.10.34",
-    "vite": "^5.4.20"
+    "jsdom": "^25.0.1",
+    "vite": "^5.4.20",
+    "vitest": "^2.1.9"
   }
 }

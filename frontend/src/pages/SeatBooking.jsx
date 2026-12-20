@@ -42,8 +42,8 @@ const SeatBooking = () => {
             navigate('/login');
             return;
         }
-        loadRutas();
-        loadUser();
+        void loadRutas();
+        void loadUser();
     }, [token, navigate]);
 
     const loadUser = async () => {

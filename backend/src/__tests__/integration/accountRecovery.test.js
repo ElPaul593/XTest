@@ -41,6 +41,18 @@ async function createBlockedUser() {
 }
 
 describe('Recuperación segura de cuenta', () => {
+  test('rechaza un recoveryId que no sea un ObjectId antes de consultar MongoDB', async () => {
+    const findOne = jest.spyOn(AccountRecovery, 'findOne');
+
+    await expect(AuthService.confirmRecovery({
+      recoveryId: { $ne: null },
+      code: '123456',
+      password: 'newPassword123'
+    })).rejects.toMatchObject({ statusCode: 400 });
+
+    expect(findOne).not.toHaveBeenCalled();
+  });
+
   test('responde de forma genérica cuando los datos no coinciden', async () => {
     const result = await AuthService.requestRecovery({
       pasaporte: 'NO-EXISTE',

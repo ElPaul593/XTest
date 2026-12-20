@@ -35,7 +35,6 @@ const CIUDAD_PROVINCIA = {
   
   // Guayas
   'Guayaquil': 'Guayas',
-  'Salinas': 'Guayas',
   'Santa Elena': 'Guayas',
   'Daule': 'Guayas',
   'Samborondón': 'Guayas',
@@ -124,7 +123,6 @@ const CIUDAD_PROVINCIA = {
   // Zamora Chinchipe
   'Zamora': 'Zamora Chinchipe',
   'Yantzaza': 'Zamora Chinchipe',
-  'Gualaquiza': 'Zamora Chinchipe',
   
   // Sucumbíos
   'Lago Agrio': 'Sucumbíos',

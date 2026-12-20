@@ -169,7 +169,7 @@ exports.getRecomendados = async (req, res) => {
           getProvinciaFromCedula(usuario?.cedula);
 
         if (provinciaUsuario) {
-          console.log(`[Recomendaciones] Usuario ${usuarioId} de provincia ${provinciaUsuario} buscando lugares en ${ciudad}`);
+          console.log('[Recomendaciones] Búsqueda personalizada en curso');
           recomendados = await RecomendacionService.getRecomendadosPorProvincia(
             provinciaUsuario,
             ciudad,

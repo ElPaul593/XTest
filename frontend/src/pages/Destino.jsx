@@ -42,13 +42,13 @@ export default function Destino() {
       navigate('/boletos');
       return;
     }
-    loadData();
+    void loadData();
   }, [ciudad]);
 
   useEffect(() => {
     // Recargar calificaciones cuando cambien hoteles o lugares
     if (hoteles.length > 0 || lugares.length > 0) {
-      loadCalificaciones();
+      void loadCalificaciones();
     }
   }, [hoteles.length, lugares.length]);
 

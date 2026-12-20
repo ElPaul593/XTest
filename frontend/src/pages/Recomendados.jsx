@@ -41,7 +41,7 @@ export default function Recomendados() {
     }
     
     if (ciudad) {
-      loadRecomendados();
+      void loadRecomendados();
     } else {
       navigate('/boletos');
     }

@@ -9,6 +9,7 @@ const path = require('path');
 const connectDb = require('./config/db');
 const routes = require('./routes');
 const { swaggerUi, swaggerSpec } = require('./config/swagger');
+const trimTrailingSlashes = require('./utils/trimTrailingSlashes');
 
 const app = express();
 
@@ -25,12 +26,10 @@ app.use(compression()); // Comprimir respuestas gzip
  *     anterior pero avisando por consola: así endurecer la seguridad no tumba un
  *     despliegue existente al que todavía le falte la variable.
  *
- *  b) CSP. Sigue desactivada de forma global y esto es deliberado: Swagger UI
- *     (`/api-docs`) inyecta scripts y estilos inline, y activar una CSP estricta
- *     en todo el servicio rompería la documentación de la API. En su lugar, la
- *     única página HTML propia que sirve el backend —la de restablecer
- *     contraseña— lleva su PROPIA CSP con nonce (ver `routes/authRoutes.js`),
- *     que es donde el riesgo era real porque la abre el usuario desde su correo.
+ *  b) CSP. Se aplica a las rutas de la aplicación; Swagger UI (`/api-docs`) se
+ *     excluye porque necesita scripts y estilos inline. La página HTML de
+ *     restablecimiento añade además su propia CSP con nonce
+ *     (ver `routes/authRoutes.js`).
  */
 
 // Orígenes permitidos: variable CORS_ORIGINS (separados por coma), el host del
@@ -44,7 +43,7 @@ const CORS_ORIGINS = [
   process.env.VERCEL_FRONTEND_URL
 ]
   .filter(Boolean)
-  .map((o) => o.replace(/\/+$/, ''));
+  .map(trimTrailingSlashes);
 
 const CORS_ORIGINS_DEV = [
   'http://localhost:3000',
@@ -65,13 +64,32 @@ if (corsSinConfigurar) {
 
 app.use(
   helmet({
-    // Ver (b) arriba: la CSP se aplica por ruta, no globalmente, para no romper
-    // Swagger UI.
-    contentSecurityPolicy: false,
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        baseUri: ["'self'"],
+        connectSrc: ["'self'", 'https://*.googleapis.com', 'https://accounts.google.com'],
+        fontSrc: ["'self'", 'data:', 'https:'],
+        formAction: ["'self'"],
+        frameAncestors: ["'none'"],
+        frameSrc: ["'self'", 'https://accounts.google.com', 'https://www.google.com'],
+        imgSrc: ["'self'", 'data:', 'https:'],
+        objectSrc: ["'none'"],
+        scriptSrc: ["'self'", 'https://accounts.google.com', 'https://apis.google.com', 'https://maps.googleapis.com', 'https://maps.gstatic.com'],
+        styleSrc: ["'self'", "'unsafe-inline'", 'https:'],
+        upgradeInsecureRequests: null
+      }
+    },
     crossOriginEmbedderPolicy: false,
     crossOriginResourcePolicy: { policy: 'cross-origin' }
   })
 );
+app.use((req, res, next) => {
+  if (req.path.startsWith('/api-docs')) {
+    res.removeHeader('Content-Security-Policy');
+  }
+  next();
+});
 
 app.use(cors({
   origin(origin, callback) {
@@ -82,7 +100,7 @@ app.use(cors({
     // Compatibilidad: mientras no se configure la lista, se refleja el origen.
     if (corsSinConfigurar) return callback(null, true);
 
-    if (listaBlancaCors.includes(origin.replace(/\/+$/, ''))) {
+    if (listaBlancaCors.includes(trimTrailingSlashes(origin))) {
       return callback(null, true);
     }
 
@@ -98,7 +116,7 @@ app.use(morgan('dev'));
 app.get('/favicon.ico', (req, res) => res.status(204).end());
 
 // Database
-connectDb();
+void connectDb();
 
 // Health check (antes de las rutas de API)
 app.get('/health', (req, res) => res.json({ ok: true, name: 'BusReservation API' }));
@@ -132,11 +150,7 @@ if (fs.existsSync(publicDir)) {
 
 // 404 handler (solo para rutas que no coincidieron arriba)
 app.use((req, res) => {
-  if (req.path.startsWith('/api')) {
-    res.status(404).json({ error: 'Not Found' });
-  } else {
-    res.status(404).json({ error: 'Not Found' });
-  }
+  res.status(404).json({ error: 'Not Found' });
 });
 
 // Error handler middleware (debe ser el último)

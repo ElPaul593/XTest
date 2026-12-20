@@ -147,7 +147,14 @@ export default function AdminRutas() {
   useEffect(() => { load(); }, [load]);
 
   const [terminales, setTerminales] = useState([]);
-  useEffect(() => { getTerminales().then(setTerminales); }, []);
+  useEffect(() => {
+    getTerminales()
+      .then(setTerminales)
+      .catch((error) => {
+        console.error('[AdminRutas] No se pudieron cargar las terminales', error);
+        setError('No se pudieron cargar las terminales.');
+      });
+  }, []);
 
   useEffect(() => {
     getCiudadesRutas().then(setCiudades).catch(() => setCiudades([]));
@@ -336,7 +343,7 @@ export default function AdminRutas() {
               <input id="ruta-salida" className="input" type="time" value={form.horaSalida} onChange={e => setForm({ ...form, horaSalida: e.target.value })} required />
             </div>
             <div className="field" style={{ minWidth: '100%' }}>
-              <label>Salidas programadas</label>
+              <p className="field-label">Salidas programadas</p>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'end' }}>
                 {form.salidas.map((salida, index) => (
                   <div key={`${salida.fecha}-${salida.horaSalida}-${index}`} style={{ display: 'flex', gap: '6px', alignItems: 'end' }}>

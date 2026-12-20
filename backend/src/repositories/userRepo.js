@@ -47,8 +47,8 @@ exports.findAll = async ({ page, limit, search, estado, role } = {}) => {
     return User.find(query).select(selectNoPassword).sort({ createdAt: -1 }).lean();
   }
 
-  const p = Math.max(parseInt(page) || 1, 1);
-  const l = Math.min(Math.max(parseInt(limit) || 10, 1), 100);
+  const p = Math.max(Number.parseInt(page) || 1, 1);
+  const l = Math.min(Math.max(Number.parseInt(limit) || 10, 1), 100);
   const skip = (p - 1) * l;
 
   const [data, total] = await Promise.all([

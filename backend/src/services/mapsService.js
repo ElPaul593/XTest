@@ -2,6 +2,7 @@ const axios = require('axios');
 const AppError = require('../utils/AppError');
 const Ruta = require('../models/rutaModel');
 const { terminalesDeRuta } = require('../utils/terminales');
+const sanitizeLogValue = require('../utils/sanitizeLogValue');
 
 const GOOGLE_DIRECTIONS_URL = 'https://maps.googleapis.com/maps/api/directions/json';
 const MAP_NO_DISPONIBLE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -198,7 +199,7 @@ async function ensureRouteMapData(rutaEntrada) {
     const isZeroResults = error?.directionsStatus === 'ZERO_RESULTS' || error?.message === 'No existe ruta en auto entre estos puntos';
     const isQuotaOrPermissions = error?.directionsStatus === 'OVER_QUERY_LIMIT' || error?.directionsStatus === 'REQUEST_DENIED';
 
-    console.warn(`[mapsService] No se pudo obtener mapa para ${ruta?.from} -> ${ruta?.to}: ${error.message}`);
+    console.warn(`[mapsService] No se pudo obtener mapa para ${sanitizeLogValue(ruta?.from)} -> ${sanitizeLogValue(ruta?.to)}: ${sanitizeLogValue(error?.message || error)}`);
 
     // Había un trayecto de la versión anterior: se sigue usando. Recalcular es
     // una mejora, no una condición para mostrar el mapa.

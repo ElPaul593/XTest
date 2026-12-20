@@ -143,16 +143,16 @@ export default function Popup({
   const iconoMostrado = icon || ICONOS_POR_VARIANTE[variant] || ICONOS_POR_VARIANTE.default;
 
   const contenido = (
-    <div
-      className="popup-backdrop"
-      onMouseDown={(event) => {
-        // Solo cierra si el clic empieza Y acaba en el velo: así arrastrar para
-        // seleccionar texto dentro del diálogo no lo cierra por accidente.
-        if (closeOnBackdrop && event.target === event.currentTarget) {
-          handleClose();
-        }
-      }}
-    >
+    <div className="popup-backdrop">
+      {closeOnBackdrop && (
+        <button
+          type="button"
+          className="popup-backdrop-dismiss"
+          aria-label="Cerrar diálogo"
+          tabIndex={-1}
+          onClick={handleClose}
+        />
+      )}
       <div
         ref={dialogRef}
         className={clasesDialogo}
