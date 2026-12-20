@@ -8,8 +8,8 @@ import React, { useState } from 'react';
  *    (dinero y cantidad) van en gráficos separados, nunca en doble eje.
  *  - El título nombra la serie, así que no hace falta leyenda.
  *  - Barras finas con el extremo redondeado y apoyadas en la línea base.
- *  - Cada barra es enfocable y muestra su valor al pasar el ratón o el foco.
- *  - Siempre hay una vista de tabla, para no depender solo del color.
+ *  - Las columnas muestran el valor al pasar el ratón o al activarlas.
+ *  - Siempre hay una vista de tabla para consultar todos los valores.
  */
 
 export const formatoUSD = (valor) =>
@@ -74,7 +74,7 @@ export function HBarChart({ data, format = formatoEntero, serie = 1, etiquetaAnc
       {data.map((d) => {
         const pct = Math.max(((Number(d.value) || 0) / max) * 100, d.value > 0 ? 1.5 : 0);
         return (
-          <li key={d.label} className="viz-hbar__fila" tabIndex={0} title={`${d.label}: ${format(d.value)}${d.sub ? ` · ${d.sub}` : ''}`}>
+          <li key={d.label} className="viz-hbar__fila" title={`${d.label}: ${format(d.value)}${d.sub ? ` · ${d.sub}` : ''}`}>
             <span className="viz-hbar__label">
               {d.label}
               {d.sub && <small>{d.sub}</small>}
@@ -109,24 +109,24 @@ export function ColumnChart({ data, format = formatoEntero, serie = 1, alto = 18
           const pct = ((Number(d.value) || 0) / max) * 100;
           const mostrar = activo === i || (activo === null && i === idxMax && d.value > 0);
           return (
-            <div
+            <button
+              type="button"
               key={d.label}
               className="viz-col__item"
-              tabIndex={0}
               onMouseEnter={() => setActivo(i)}
-              onFocus={() => setActivo(i)}
+              onClick={() => setActivo(i)}
               onBlur={() => setActivo(null)}
               aria-label={`${d.label}: ${format(d.value)}`}
             >
-              <div className="viz-col__zona">
+              <span className="viz-col__zona">
                 {mostrar && <span className="viz-col__valor">{format(d.value)}</span>}
                 <span
                   className={`viz-col__barra viz-serie-${serie}${activo === i ? ' is-activa' : ''}`}
                   style={{ height: `${Math.max(pct, d.value > 0 ? 2 : 0)}%` }}
                 />
-              </div>
+              </span>
               <span className="viz-col__label">{d.label}</span>
-            </div>
+            </button>
           );
         })}
       </div>
@@ -145,7 +145,7 @@ export function StatusBar({ data, format = formatoEntero }) {
   return (
     <ul className="viz-status">
       {data.map((d) => (
-        <li key={d.label} className="viz-status__fila" tabIndex={0} title={`${d.label}: ${format(d.value)}${d.extra ? ` · ${d.extra}` : ''}`}>
+        <li key={d.label} className="viz-status__fila" title={`${d.label}: ${format(d.value)}${d.extra ? ` · ${d.extra}` : ''}`}>
           <span className={`viz-status__nombre viz-status-texto--${d.tono}`}>{d.icono} {d.label}</span>
           <span className="viz-hbar__pista">
             <span className={`viz-hbar__barra viz-status--${d.tono}`} style={{ width: `${(Number(d.value) || 0) / total * 100}%` }} />

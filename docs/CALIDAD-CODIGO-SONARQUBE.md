@@ -5,7 +5,7 @@
 El workflow **CI/CD CulturalTrip** incorpora el Quality Gate de SonarQube al job de backend. El despliegue a Render depende de los jobs de backend y frontend, por lo que un error de lint, tests, configuración de Sonar o Quality Gate impide el despliegue.
 
 - Backend: ESLint y pruebas Jest con cobertura LCOV, mediante `npm run test:coverage`.
-- SonarQube Cloud: análisis estático de `backend/src` y `frontend/src`; cobertura importada solo del backend porque el frontend no tiene todavía Vitest/React Testing Library configurados.
+- SonarQube Cloud: análisis estático del repositorio con exclusiones para pruebas y artefactos; importa cobertura LCOV del backend y frontend.
 - Seguridad: `npm audit` para ambos paquetes, con informes JSON. Se mantiene informativo y no bloquea el pipeline.
 - CodeQL: análisis de seguridad de JavaScript, publicando hallazgos en GitHub Code Security (requiere las funciones disponibles en el repositorio y permisos de GitHub).
 - Evidencias: pestaña Actions, resultado del job de backend, cobertura LCOV y JSON de auditoría.
@@ -28,7 +28,7 @@ El workflow **CI/CD CulturalTrip** incorpora el Quality Gate de SonarQube al job
 
 ## Qué evalúa SonarQube en este proyecto
 
-El archivo `sonar-project.properties` limita el análisis a `backend/src` y `frontend/src`. Reconoce como pruebas `backend/src/__tests__` e importa la cobertura Jest del backend desde `backend/coverage/lcov.info`; no se ha configurado cobertura del frontend.
+El archivo `sonar-project.properties` excluye pruebas y artefactos generados e importa los reportes LCOV desde `backend/coverage/lcov.info` y `frontend/coverage/lcov.info`. `sonar.projectVersion=0.1.0` fija la versión inicial usada por la definición de código nuevo **Previous version**; incrementa esa versión cuando se publique una nueva versión de la aplicación para que el gate mida cambios desde el comienzo de esa versión.
 
 El análisis estático puede reportar:
 
@@ -44,7 +44,7 @@ Estos son ejemplos de patrones que el analizador puede señalar, no hallazgos co
 
 ### Qué hace fallar el Quality Gate
 
-En este repositorio, `-Dsonar.qualitygate.wait=true` le indica al workflow que espere el resultado del Quality Gate y falle si SonarCloud lo marca como fallido. **No configura por sí solo los umbrales.** `sonar-project.properties` tampoco contiene umbrales numéricos: el Quality Gate y el perfil de reglas se consultan en SonarCloud, en la configuración del proyecto.
+En este repositorio, `-Dsonar.qualitygate.wait=true` le indica al workflow que espere el resultado del Quality Gate y falle si SonarCloud lo marca como fallido. **No configura por sí solo los umbrales.** `sonar-project.properties` tampoco contiene umbrales numéricos: el Quality Gate y el perfil de reglas se consultan en SonarCloud, en la configuración del proyecto. El análisis se ejecuta con el scanner CLI, por lo que `sonar.projectVersion` debe declararse explícitamente para que **Previous version** tenga un baseline versionado.
 
 Si el proyecto tiene asignado el Quality Gate recomendado **Sonar way** (el predeterminado, salvo que se haya cambiado), sus condiciones estándar para código nuevo son: rating A de fiabilidad, seguridad y mantenibilidad; revisión del 100 % de los nuevos hotspots; cobertura de código nuevo de al menos 80 %; y duplicación de código nuevo no mayor a 3 %. En análisis de PR se aplican las condiciones de código nuevo. Confirma en SonarCloud que el proyecto usa ese gate antes de presentar esos umbrales como los que efectivamente bloquean este pipeline.
 

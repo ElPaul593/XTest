@@ -106,7 +106,7 @@ export default function AdminBoletos() {
         onConfirm={() => {
           const b = aCancelar;
           setACancelar(null);
-          accion(b.id, () => cancelReserva(b.id), { titulo: 'Boleto cancelado', mensaje: `El boleto ${b.codigo} ya no es válido para abordar.` });
+          void accion(b.id, () => cancelReserva(b.id), { titulo: 'Boleto cancelado', mensaje: `El boleto ${b.codigo} ya no es válido para abordar.` });
         }}
         title="¿Cancelar este boleto?"
         message={aCancelar ? `${aCancelar.pasajero?.nombre || 'Pasajero'} · ${aCancelar.ruta?.from} → ${aCancelar.ruta?.to} · asientos ${aCancelar.asientos.join(', ')}` : ''}

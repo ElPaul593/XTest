@@ -83,8 +83,8 @@ exports.listarParaAdmin = async ({ q, estado, fecha, rutaId, page = 1, limit = 1
   const mongoose = require('mongoose');
   const Reserva = require('../models/reservaModel');
 
-  const pagina = Math.max(parseInt(page, 10) || 1, 1);
-  const porPagina = Math.min(Math.max(parseInt(limit, 10) || 12, 1), 50);
+  const pagina = Math.max(Number.parseInt(page, 10) || 1, 1);
+  const porPagina = Math.min(Math.max(Number.parseInt(limit, 10) || 12, 1), 50);
 
   const filtroBase = {};
   if (fecha && /^\d{4}-\d{2}-\d{2}$/.test(String(fecha))) filtroBase.fecha = String(fecha);

@@ -3,6 +3,7 @@ const axios = require('axios');
 const Reserva = require('../models/reservaModel');
 const Ruta = require('../models/rutaModel');
 const AppError = require('../utils/AppError');
+const sanitizeLogValue = require('../utils/sanitizeLogValue');
 const { terminalesDeRuta } = require('../utils/terminales');
 const { getRouteDurationMinutes } = require('../utils/dateTimeUtils');
 const { seatApiUrl } = require('../config/externalApis');
@@ -241,7 +242,7 @@ async function holdsDelViaje(rutaId, fecha) {
         .map((a) => Number(a.numero))
     );
   } catch (error) {
-    console.warn(`[agenteService] API de asientos sin respuesta para ${rutaId}/${fecha}: ${error.message}`);
+    console.warn(`[agenteService] API de asientos sin respuesta para ${sanitizeLogValue(rutaId)}/${sanitizeLogValue(fecha)}: ${sanitizeLogValue(error.message)}`);
     return null;
   }
 }
@@ -399,7 +400,7 @@ exports.verificar = async (agent, codigo) => {
     try {
       return { ...resultado, viaje: await exports.getViaje(agent, { rutaId, fecha: fechaViaje }) };
     } catch (error) {
-      console.warn('[agenteService] No se pudo armar el estado del viaje:', error.message);
+      console.warn('[agenteService] No se pudo armar el estado del viaje:', sanitizeLogValue(error.message));
       return resultado;
     }
   };
@@ -446,4 +447,4 @@ exports.toggle = async (agent, reservaId, verified) => {
 };
 
 // Expuestos para las pruebas unitarias.
-exports._internals = { hoyEcuador, instanteEcuador, horaSalidaDe, proximasSalidas, estadoSalida, parseReservaId };
+exports._internals = { hoyEcuador, instanteEcuador, horaSalidaDe, proximasSalidas, estadoSalida, parseReservaId, holdsDelViaje };

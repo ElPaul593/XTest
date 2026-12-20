@@ -229,9 +229,7 @@
 }
 
 .viz-hbar__fila:hover,
-.viz-hbar__fila:focus-visible,
-.viz-status__fila:hover,
-.viz-status__fila:focus-visible {
+.viz-status__fila:hover {
   background: var(--glass-bg-hover, rgba(255, 255, 255, 0.06));
 }
 
@@ -334,8 +332,18 @@
   min-width: 0;
   display: grid;
   gap: 6px;
-  outline: none;
-  cursor: default;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.viz-col__item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 
 .viz-col__zona {

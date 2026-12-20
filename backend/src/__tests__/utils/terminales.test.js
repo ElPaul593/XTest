@@ -1,3 +1,4 @@
+const axios = require('axios');
 const { terminalDe, terminalesDeRuta } = require('../../utils/terminales');
 const { _internals } = require('../../services/agenteService');
 
@@ -29,6 +30,8 @@ describe('Terminales de salida y llegada', () => {
 });
 
 describe('Estado del bus para el verificador', () => {
+  afterEach(() => jest.restoreAllMocks());
+
   const { instanteEcuador, horaSalidaDe, proximasSalidas, estadoSalida, parseReservaId } = _internals;
 
   test('la hora de salida se interpreta en hora de Ecuador (UTC-5)', () => {
@@ -71,5 +74,16 @@ describe('Estado del bus para el verificador', () => {
     expect(parseReservaId('{"boleto":"abc123","ruta":"Quito -> Ambato"}')).toBe('abc123');
     expect(parseReservaId('  abc123 ')).toBe('abc123');
     expect(parseReservaId('')).toBeNull();
+  });
+
+  test('sanitiza datos no confiables antes de escribir un warning', async () => {
+    const warning = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    jest.spyOn(axios, 'get').mockRejectedValue(new Error('error\r\nentrada falsa'));
+
+    await expect(_internals.holdsDelViaje('ruta\r\nfalsa', '2026-12-03')).resolves.toBeNull();
+
+    expect(warning).toHaveBeenCalledWith(
+      '[agenteService] API de asientos sin respuesta para ruta  falsa/2026-12-03: error  entrada falsa'
+    );
   });
 });

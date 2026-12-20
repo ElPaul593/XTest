@@ -15,7 +15,7 @@ function combinar(fecha, hora) {
 
 function minutosDeDuracion(ruta) {
   if (typeof ruta?.duracionEstimada === 'number' && Number.isFinite(ruta.duracionEstimada)) return ruta.duracionEstimada / 60;
-  const valor = parseFloat(String(ruta?.duration || '').replace(',', '.'));
+  const valor = Number.parseFloat(String(ruta?.duration || '').replace(',', '.'));
   return Number.isFinite(valor) ? valor * 60 : null;
 }
 
