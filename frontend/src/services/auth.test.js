@@ -12,7 +12,9 @@ import {
   logout,
   reenviarVerificacion,
   register,
-  requestPasswordReset
+  requestPasswordReset,
+  resetPassword,
+  validatePasswordResetToken
 } from './auth';
 
 describe('auth service', () => {
@@ -70,6 +72,29 @@ describe('auth service', () => {
 
     expect(api.post).toHaveBeenNthCalledWith(1, '/auth/forgot-password', { cedula: '123' });
     expect(api.post).toHaveBeenNthCalledWith(2, '/auth/forgot-password', { email: 'ada@example.com' });
+  });
+
+  it('validates and consumes the one-time password reset token through the backend', async () => {
+    api.get.mockResolvedValueOnce({ data: { valid: true } });
+    await expect(validatePasswordResetToken('reset-token'))
+      .resolves.toEqual({ valid: true });
+    expect(api.get).toHaveBeenCalledWith('/auth/reset-password/reset-token');
+
+    api.post.mockResolvedValueOnce({ data: { ok: true } });
+    await expect(resetPassword('reset-token', 'new-password'))
+      .resolves.toEqual({ ok: true });
+    expect(api.post).toHaveBeenCalledWith(
+      '/auth/reset-password/reset-token',
+      { password: 'new-password' }
+    );
+  });
+
+  it('surfaces server validation errors from the password reset endpoints', async () => {
+    api.get.mockRejectedValueOnce({ response: { data: { message: 'Expired reset link' } } });
+    await expect(validatePasswordResetToken('expired')).rejects.toThrow('Expired reset link');
+
+    api.post.mockRejectedValueOnce({ response: { data: { message: 'Password is too weak' } } });
+    await expect(resetPassword('valid', 'weak')).rejects.toThrow('Password is too weak');
   });
 
   it('returns Google configuration, stops retrying on server responses, and falls back after network retries', async () => {

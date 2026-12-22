@@ -722,7 +722,14 @@ exports.requestRecovery = async ({ cedula, pasaporte, email, purpose = 'account'
     expiresAt: new Date(Date.now() + RECOVERY_TTL_MS)
   });
 
-  await RecoveryEmailService.sendCode(user.email, code);
+  try {
+    await RecoveryEmailService.sendCode(user.email, code);
+  } catch (error) {
+    recovery.usedAt = new Date();
+    await recovery.save();
+    throw error;
+  }
+
   return { message: GENERIC_RECOVERY_MESSAGE, recoveryId: recovery._id.toString() };
 };
 

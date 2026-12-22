@@ -7,7 +7,6 @@ import {
     createHold,
     getHolds,
     deleteHold,
-    confirmReserva,
     buildSeatMap
 } from '../services/asientosService';
 import { getPricing } from '../services/pricingService';
@@ -132,10 +131,10 @@ const BusGrid = ({ seats, picked, busy, onSeatClick }) => {
     );
 };
 
-const BusSeatSelector = ({ rutaId, fecha, onClose, onReservationComplete, modoPago = false }) => {
+const BusSeatSelector = ({ rutaId, fecha, onClose }) => {
     const [seats, setSeats] = useState([]);
     const [loading, setLoading] = useState(false);   // carga del mapa (no bloquea la selección)
-    const [busy, setBusy] = useState(false);         // red en curso: pagar, confirmar o liberar
+    const [busy, setBusy] = useState(false);         // red en curso: pagar o liberar
     const [error, setError] = useState(null);
     const [picked, setPicked] = useState(() => new Set()); // elegidos en pantalla, aún SIN bloquear
     const [myHolds, setMyHolds] = useState([]);      // ya bloqueados en la API: [{ holdId, asiento, rutaId, fecha, expiresAt, remainingMs, companyName }]
@@ -486,72 +485,6 @@ const BusSeatSelector = ({ rutaId, fecha, onClose, onReservationComplete, modoPa
         }
     };
 
-    // Confirmar sin pago en línea (cambio de asiento desde "Mis reservas").
-    const handleConfirm = async () => {
-        if (!companyOk) {
-            setError(`Para ${RAZON_SOCIAL_DESDE} asientos o más debes indicar la razón social.`);
-            return;
-        }
-        setBusy(true);
-        setError(null);
-        try {
-            const holds = await reserveSelected();
-            if (!holds) return;
-
-            const results = await Promise.all(holds.map(hold =>
-                confirmReserva({ holdId: hold.holdId, rutaId: hold.rutaId, fecha: hold.fecha, asiento: hold.asiento })
-            ));
-            const successful = results.filter(r => r.ok);
-            const failed = results.filter(r => !r.ok);
-
-            if (successful.length === 0) {
-                setError('No se pudo confirmar ninguna reserva');
-                return;
-            }
-
-            setPopupMessage({
-                title: 'Reservas confirmadas',
-                message: `¡${successful.length} reserva${successful.length > 1 ? 's' : ''} confirmada${successful.length > 1 ? 's' : ''}!`,
-                variant: 'success'
-            });
-
-            const completeResult = {
-                ok: true,
-                asientos: holds.map(h => h.asiento),
-                rutaId: holds[0]?.rutaId,
-                fecha: holds[0]?.fecha,
-                precio: pricingInfo?.ok ? {
-                    precioBase: pricingInfo.precioBase,
-                    cantidadAsientos: pricingInfo.cantidad,
-                    precioBaseTotal: pricingInfo.precioBaseTotal,
-                    descuento: pricingInfo.descuentoTotal,
-                    descuentoTotal: pricingInfo.descuentoTotal,
-                    recargo: 0,
-                    recargoTotal: 0,
-                    totalPagar: pricingInfo.totalPagar
-                } : null,
-                results: successful
-            };
-
-            setMyHolds([]);
-            setPricingInfo(null);
-            await loadSeats({ silent: true });
-            if (onReservationComplete) onReservationComplete(completeResult);
-
-            if (failed.length > 0) {
-                setPopupMessage({
-                    title: 'Confirmación parcial',
-                    message: `Advertencia: ${failed.length} reserva${failed.length > 1 ? 's' : ''} no se pudieron confirmar.`,
-                    variant: 'warning'
-                });
-            }
-        } catch (err) {
-            setError(err.message || 'Error al confirmar reservas');
-        } finally {
-            setBusy(false);
-        }
-    };
-
     // Vaciar: la selección local se borra al instante; los bloqueos ya hechos piden confirmación.
     const handleCancelAll = () => {
         if (myHolds.length > 0) {
@@ -742,15 +675,13 @@ const BusSeatSelector = ({ rutaId, fecha, onClose, onReservationComplete, modoPa
                             <button
                                 type="button"
                                 className="btn btn-confirm"
-                                onClick={modoPago ? handlePagar : handleConfirm}
+                                onClick={handlePagar}
                                 disabled={!puedePagar}
                                 title={!pricingInfo?.ok ? 'Calculando precio...' : (!companyOk ? 'Indica la razón social' : '')}
                             >
                                 {busy
                                     ? <><Icon name="loader" size={16} className="spin" /> Procesando…</>
-                                    : modoPago
-                                        ? <><Icon name="card" size={16} /> Pagar {pricingInfo?.ok ? formatoUSD(pricingInfo.totalPagar) : ''} con PayPal</>
-                                        : <><Icon name="check" size={16} /> Confirmar {cartCount} reserva{cartCount > 1 ? 's' : ''}</>}
+                                    : <><Icon name="card" size={16} /> Pagar {pricingInfo?.ok ? formatoUSD(pricingInfo.totalPagar) : ''} con PayPal</>}
                             </button>
                             <button type="button" className="btn btn-cancel" onClick={handleCancelAll} disabled={busy}>
                                 <Icon name="x" size={16} /> Vaciar

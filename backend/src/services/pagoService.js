@@ -5,6 +5,7 @@ const BoletoEmailService = require('./boletoEmailService');
 const AppError = require('../utils/AppError');
 const { resumirMovimientos } = require('../utils/finanzas');
 const { seatApiUrl, PAGO_REQUEST_TIMEOUT_MS } = require('../config/externalApis');
+const { hasFutureDeparture } = require('../utils/dateTimeUtils');
 
 function validarOrderId(orderId) {
   if (typeof orderId !== 'string' || !orderId.trim() || orderId.length > 255) {
@@ -32,6 +33,15 @@ async function llamarApi(metodo, url, { data, params, headers } = {}) {
 }
 
 const esOrdenPerdida = (error) => error.statusCode === 404;
+
+async function validarSalidaFutura(rutaId, fecha) {
+  const Ruta = require('../models/rutaModel');
+  const ruta = await Ruta.findById(rutaId);
+  if (!ruta) throw new AppError('No encontramos la ruta de esta salida', 404);
+  if (!hasFutureDeparture(ruta, fecha)) {
+    throw new AppError('La salida programada ya no está disponible para compra', 409);
+  }
+}
 
 /** Extrae un número de un valor que puede venir como número o como texto ("$1,80"). */
 function aNumero(valor) {
@@ -155,6 +165,7 @@ exports.crearOrden = async ({ user, holdIds, seatNumbers, origin }) => {
       409
     );
   }
+  await validarSalidaFutura(orden.rutaId, orden.fecha);
 
   await Pago.create({
     orderId: orden.orderId,
@@ -173,6 +184,7 @@ exports.crearOrden = async ({ user, holdIds, seatNumbers, origin }) => {
 exports.capturarOrden = async ({ user, orderId }) => {
   const orderIdValidado = validarOrderId(orderId);
   const pago = await buscarPagoDelUsuario(orderIdValidado, user);
+  if (!pago.reserva) await validarSalidaFutura(pago.ruta, pago.fecha);
   const resultado = await llamarApi('post', seatApiUrl('checkoutCapturarOrden'), {
     data: { orderId: orderIdValidado, userId: String(user._id) }
   });
@@ -229,6 +241,7 @@ async function buscarEnRevision(orderId) {
 exports.aprobar = async (orderId) => {
   const orderIdValidado = validarOrderId(orderId);
   const pago = await buscarEnRevision(orderIdValidado);
+  await validarSalidaFutura(pago.ruta, pago.fecha);
 
   await llamarApi('post', seatApiUrl('adminPagos', `/${encodeURIComponent(orderIdValidado)}/aprobar`), {
     headers: encabezadoAdmin()

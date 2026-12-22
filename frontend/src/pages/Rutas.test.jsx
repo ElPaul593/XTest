@@ -46,7 +46,9 @@ const rutas = [
     salidas: [
       { fecha: '2026-12-21', horaSalida: '10:00' },
       { fecha: '2026-12-22', horaSalida: '11:00' },
-      { fecha: '2026-12-23', horaSalida: '12:00', activo: false }
+      { fecha: '2026-12-19', horaSalida: '08:00' },
+      { fecha: '2026-12-23', horaSalida: '12:00', activo: false },
+      { fecha: '2026-12-24', horaSalida: '12:00', activo: false }
     ],
     terminales: { salida: { nombre: 'Terminal Quitumbe' } }
   },
@@ -57,7 +59,10 @@ const rutas = [
     price: 15,
     duration: '2 horas',
     seats: 20,
-    salidas: []
+    salidas: [
+      { fecha: '2026-12-21', horaSalida: '08:00' },
+      { fecha: '2026-12-24', horaSalida: '09:00' }
+    ]
   }
 ];
 
@@ -78,6 +83,8 @@ function renderRutas(initialEntry = '/boletos?destino=Ambato') {
 
 describe('Rutas', () => {
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-20T12:00:00.000Z'));
     localStorage.setItem('token', 'token-de-prueba');
     getCurrentUser.mockResolvedValue({ cedula: '1700000000' });
     getRutas.mockResolvedValue(rutas);
@@ -87,11 +94,13 @@ describe('Rutas', () => {
   afterEach(() => {
     cleanup();
     localStorage.clear();
+    vi.useRealTimers();
     vi.clearAllMocks();
   });
 
   it('filters routes by city, loads the selected route, and opens seat booking', async () => {
     renderRutas();
+    fireEvent.change(await screen.findByLabelText('Fecha'), { target: { value: '2026-12-21' } });
     expect(await screen.findByText('Rutas hacia Ambato (1)')).toBeTruthy();
     expect(screen.getByText('¡Bienvenido ciudadano de la provincia de Pichincha!')).toBeTruthy();
     expect(screen.getByText('Sale de Terminal Quitumbe')).toBeTruthy();
@@ -108,6 +117,7 @@ describe('Rutas', () => {
 
   it('switches search mode, filters with province selectors, and clears the selection', async () => {
     renderRutas('/boletos');
+    fireEvent.change(await screen.findByLabelText('Fecha'), { target: { value: '2026-12-21' } });
     await screen.findByText(/Todas las rutas/);
 
     fireEvent.click(screen.getByRole('button', { name: 'Elegir Pichincha' }));
@@ -121,6 +131,29 @@ describe('Rutas', () => {
     expect(await screen.findByText('Rutas desde Quito hacia Ambato (1)')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Limpiar' }));
     expect(await screen.findByText('Todas las rutas (2)')).toBeTruthy();
+  });
+
+  it('filters purchasable routes by active future departures on the selected date', async () => {
+    renderRutas('/boletos');
+    const dateInput = await screen.findByLabelText('Fecha');
+
+    expect(await screen.findByText('Todas las rutas (2)')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Todas las fechas' }).getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.change(dateInput, { target: { value: '2026-12-24' } });
+
+    expect(await screen.findByText('Todas las rutas (1)')).toBeTruthy();
+    expect(screen.getByText('Cuenca → Loja')).toBeTruthy();
+    expect(screen.queryByText('Quito → Ambato')).toBeNull();
+    expect(screen.getByText('2026-12-24 · 09:00')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Todas las fechas' }).getAttribute('aria-pressed')).toBe('false');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Todas las fechas' }));
+    expect(await screen.findByText('Todas las rutas (2)')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Todas las fechas' }).getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.change(dateInput, { target: { value: '2026-12-19' } });
+    expect(await screen.findByText('No hay viajes con esa selección. Prueba con otra ciudad o provincia.')).toBeTruthy();
   });
 
   it('shows route loading errors and redirects when current-user lookup fails', async () => {

@@ -1,6 +1,13 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { login, requestPasswordReset, loginConGoogle, reenviarVerificacion } from '../services/auth';
+import { useLocation, useNavigate } from 'react-router-dom';
+import {
+  login,
+  requestPasswordReset,
+  loginConGoogle,
+  reenviarVerificacion,
+  validatePasswordResetToken,
+  resetPassword
+} from '../services/auth';
 import { setSession, homePathForRole } from '../services/session';
 import Popup, { AlertPopup } from './Popup';
 import GoogleSignInButton from './GoogleSignInButton';
@@ -16,6 +23,45 @@ export default function LoginForm() {
   const [error, setError] = useState(null);
   const [touched, setTouched] = useState({ identificacion: false, password: false });
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // Reset tokens are validated by the backend and kept only in component state.
+  const [resetToken] = useState(() => {
+    const params = new URLSearchParams(location.search);
+    return params.get('resetToken') || params.get('token');
+  });
+  const [validatingResetToken, setValidatingResetToken] = useState(Boolean(resetToken));
+  const [resetTokenError, setResetTokenError] = useState(null);
+  const [resetPasswordValue, setResetPasswordValue] = useState('');
+  const [resetPasswordConfirmation, setResetPasswordConfirmation] = useState('');
+  const [resetPasswordError, setResetPasswordError] = useState(null);
+  const [resetPasswordSubmitting, setResetPasswordSubmitting] = useState(false);
+  const [resetPasswordComplete, setResetPasswordComplete] = useState(false);
+
+  useEffect(() => {
+    if (!resetToken) return undefined;
+
+    let active = true;
+    validatePasswordResetToken(resetToken)
+      .then((result) => {
+        if (!active) return;
+        if (!result?.valid) {
+          setResetTokenError('El enlace de recuperación no es válido o ya caducó. Solicita uno nuevo.');
+        }
+      })
+      .catch((err) => {
+        if (active) setResetTokenError(err.message);
+      })
+      .finally(() => {
+        if (active) setValidatingResetToken(false);
+      });
+
+    // Keep the one-time token out of the visible address bar/history after
+    // extracting it; it remains only in memory until the backend consumes it.
+    navigate('/login', { replace: true });
+
+    return () => { active = false; };
+  }, [resetToken, navigate]);
 
   // Recuperación de contraseña (ventana emergente).
   const [resetOpen, setResetOpen] = useState(false);
@@ -183,9 +229,8 @@ export default function LoginForm() {
   };
 
   /**
-   * Pide el enlace de recuperación. El backend construye el enlace dinámico
-   * `{VERCEL_BACKEND_URL}/api/auth/reset-password/{token}` y delega el envío del
-   * correo en la API consumidora.
+   * Solicita un enlace de recuperación de un solo uso, dirigido al login
+   * desplegado para que el backend valide el token antes del cambio.
    */
   const handleResetSubmit = async (e) => {
     e.preventDefault();
@@ -244,6 +289,82 @@ export default function LoginForm() {
       setResetEnviando(false);
     }
   };
+
+  const handlePasswordResetSubmit = async (event) => {
+    event.preventDefault();
+    setResetPasswordError(null);
+    if (resetPasswordValue.length < 6) {
+      setResetPasswordError('La contraseña debe tener al menos 6 caracteres.');
+      return;
+    }
+    if (resetPasswordValue !== resetPasswordConfirmation) {
+      setResetPasswordError('Las contraseñas no coinciden.');
+      return;
+    }
+
+    try {
+      setResetPasswordSubmitting(true);
+      await resetPassword(resetToken, resetPasswordValue);
+      setResetPasswordComplete(true);
+    } catch (err) {
+      setResetPasswordError(err.message);
+    } finally {
+      setResetPasswordSubmitting(false);
+    }
+  };
+
+  if (resetToken) {
+    return (
+      <main className="center-screen">
+        <div className="card" role="dialog" aria-labelledby="password-reset-title">
+          <h2 id="password-reset-title">Restablecer contraseña</h2>
+          {validatingResetToken && <p role="status">Comprobando el enlace…</p>}
+          {resetTokenError && <div className="error" role="alert">{resetTokenError}</div>}
+          {resetPasswordComplete && (
+            <>
+              <div className="success-message">Contraseña actualizada correctamente. Ya puedes iniciar sesión.</div>
+              <button className="btn btn-primary btn-full" onClick={() => navigate('/login', { replace: true })}>
+                Ir a iniciar sesión
+              </button>
+            </>
+          )}
+          {!validatingResetToken && !resetTokenError && !resetPasswordComplete && (
+            <form className="form-grid" onSubmit={handlePasswordResetSubmit} noValidate>
+              <div className="field">
+                <label htmlFor="reset-new-password">Nueva contraseña</label>
+                <PasswordInput
+                  id="reset-new-password"
+                  className="input"
+                  autoComplete="new-password"
+                  minLength={6}
+                  value={resetPasswordValue}
+                  onChange={(event) => setResetPasswordValue(event.target.value)}
+                  disabled={resetPasswordSubmitting}
+                  required
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="reset-confirm-password">Confirma la nueva contraseña</label>
+                <PasswordInput
+                  id="reset-confirm-password"
+                  className="input"
+                  autoComplete="new-password"
+                  value={resetPasswordConfirmation}
+                  onChange={(event) => setResetPasswordConfirmation(event.target.value)}
+                  disabled={resetPasswordSubmitting}
+                  required
+                />
+              </div>
+              {resetPasswordError && <div className="error" role="alert">{resetPasswordError}</div>}
+              <button className="btn btn-primary btn-full" type="submit" disabled={resetPasswordSubmitting}>
+                {resetPasswordSubmitting ? 'Guardando…' : 'Cambiar contraseña'}
+              </button>
+            </form>
+          )}
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="center-screen">

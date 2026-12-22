@@ -455,6 +455,65 @@
   }
 }
 
+@media (max-width: 900px) {
+  .admin-rutas-form-section .admin-rutas-form .form-row {
+    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+  }
+
+  .admin-rutas-form-section .admin-rutas-form .form-row > .field,
+  .admin-rutas-form-section .admin-rutas__salidas-field,
+  .admin-rutas-form-section .admin-rutas__terminales-field,
+  .admin-rutas-form-section .admin-rutas__seats-field {
+    grid-column: span 3 !important;
+  }
+
+  .admin-rutas-form-section .admin-rutas__salidas-field,
+  .admin-rutas-form-section .admin-rutas__terminales-field {
+    grid-column: 1 / -1 !important;
+  }
+
+  .admin-rutas-form-section .admin-rutas__terminales-field {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 0;
+  }
+
+  .admin-rutas__terminales-field .admin-terminales__item {
+    flex: 1 1 150px;
+  }
+
+  .admin-rutas__terminales-field .admin-terminales__flecha {
+    transform: none;
+  }
+
+  .admin-rutas-form-section .admin-rutas__form-actions {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 560px) {
+  .admin-rutas-form-section .admin-rutas-form .form-row {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .admin-rutas-form-section .admin-rutas-form .form-row > .field,
+  .admin-rutas-form-section .admin-rutas__salidas-field,
+  .admin-rutas-form-section .admin-rutas__terminales-field,
+  .admin-rutas-form-section .admin-rutas__seats-field,
+  .admin-rutas-form-section .admin-rutas__form-actions {
+    grid-column: 1 / -1 !important;
+  }
+
+  .admin-rutas__form-actions {
+    flex-wrap: wrap;
+  }
+
+  .admin-rutas__salidas-lista {
+    max-width: 440px;
+  }
+}
+
 /* --- Boletos vendidos (admin/AdminBoletos.jsx) ---------------------------- */
 .admin-boletos__filtros {
   display: flex;
@@ -616,6 +675,168 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 6px;
+}
+
+/* --- Formulario de rutas: salidas sin solaparse ni recortarse ------------- */
+.admin-rutas-form-section .admin-rutas-form .form-row {
+  grid-template-columns: repeat(12, minmax(0, 1fr)) !important;
+}
+
+.admin-rutas-form-section .admin-rutas-form .form-row > .field {
+  grid-column: span 3;
+}
+
+.admin-rutas__salidas-lista {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  max-width: 440px;
+}
+
+.admin-rutas-form-section .admin-rutas__salidas-field {
+  grid-column: span 6 !important;
+}
+
+.admin-rutas-form-section .admin-rutas__terminales-field {
+  grid-column: span 6 !important;
+  align-self: stretch;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-evenly;
+  gap: 18px;
+  padding: 20px;
+}
+
+.admin-rutas__terminales-field .admin-terminales__item {
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  background: var(--glass-bg-soft, rgba(255, 255, 255, 0.04));
+  font-size: 14px;
+}
+
+.admin-rutas__terminales-field .admin-terminales__item strong {
+  font-size: 12px;
+}
+
+.admin-rutas__terminales-field .admin-terminales__item small {
+  font-size: 12px;
+}
+
+.admin-rutas__terminales-field .admin-terminales__flecha {
+  align-self: center;
+  transform: rotate(90deg);
+  font-size: 22px;
+}
+
+.admin-rutas-form-section .admin-rutas__seats-field {
+  grid-column: span 3 !important;
+}
+
+.admin-rutas-form-section .admin-rutas__form-actions {
+  grid-column: 7 / -1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  align-self: end;
+}
+
+.admin-rutas__form-actions .btn {
+  min-width: 180px;
+}
+
+.admin-rutas__salida {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(100px, 110px) auto;
+  align-items: end;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  background: var(--glass-bg-soft, rgba(255, 255, 255, 0.05));
+}
+
+.admin-rutas__salida label {
+  min-width: 0;
+}
+
+.admin-rutas__salida .date-picker,
+.admin-rutas__salida .date-picker__trigger,
+.admin-rutas__salida input[type='time'] {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.admin-rutas__salida .date-picker__trigger,
+.admin-rutas__salida input[type='time'] {
+  min-height: 40px;
+  padding-inline: 8px;
+  white-space: nowrap;
+}
+
+.admin-rutas__salidas-lista > .btn-secondary {
+  width: fit-content;
+  min-width: 220px;
+}
+
+.admin-rutas__salida .date-picker__popover {
+  z-index: 1200;
+}
+
+.admin-rutas__salida button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.admin-rutas__historico {
+  display: block;
+  margin: 8px 0;
+  color: var(--text-muted);
+}
+
+@media (max-width: 560px) {
+  .admin-rutas__salida {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-rutas__salida label {
+    min-width: 0;
+  }
+}
+
+/* Agrupadores del selector de provincias: contraste legible en menús nativos. */
+.trip-step__field select optgroup {
+  color: #172033;
+  background-color: #e8edf5;
+  font-weight: 800;
+}
+
+.trip-step__field select optgroup option {
+  color: #172033;
+  background-color: #fff;
+}
+
+/* El panel de trayecto no debe desbordar la columna ni tapar sus contenidos. */
+.trip-planner.trip-planner--trayecto .route-preview {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.trip-planner.trip-planner--trayecto .route-preview__mapa,
+.trip-planner.trip-planner--trayecto .route-preview__mapa .route-map-shell {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.trip-planner.trip-planner--trayecto .route-preview .route-preview__elegir {
+  background: var(--accent);
 }
 
 .boleto-card__acciones .btn {

@@ -12,8 +12,10 @@
     "seed:admin": "node src/scripts/seedAdmin.js",
     "seed:verificador": "node src/scripts/seedVerificador.js",
     "migrate:user-provinces": "node src/scripts/migrateUserProvinces.js",
+    "migrate:user-cedula-index": "node src/scripts/migrateUserCedulaIndex.js",
     "migrate:horasalida": "node src/scripts/migrateHoraSalida.js",
     "populate:salidas": "node src/scripts/populateSalidas.js",
+    "recommendations:personalized": "node src/scripts/listPersonalizedRecommendations.js",
     "test": "jest",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage"

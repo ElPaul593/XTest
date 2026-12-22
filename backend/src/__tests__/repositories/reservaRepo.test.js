@@ -61,4 +61,56 @@ describe('ReservaRepo query filters', () => {
       totalPages: 1
     });
   });
+
+  test("filters a user's reservations by travel date before pagination", async () => {
+    const userId = new mongoose.Types.ObjectId();
+    const query = {
+      populate: jest.fn().mockReturnThis(),
+      lean: jest.fn().mockReturnThis(),
+      skip: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockReturnThis(),
+      sort: jest.fn().mockResolvedValue([{ _id: 'reserva-1' }])
+    };
+    Reserva.find.mockReturnValue(query);
+    Reserva.countDocuments.mockResolvedValue(1);
+
+    const result = await ReservaRepo.findMine({
+      userId,
+      page: 2,
+      limit: 5,
+      fechaDesde: '2026-01-01',
+      fechaHasta: '2026-01-31'
+    });
+
+    const filter = Reserva.find.mock.calls[0][0];
+    expect(filter).toEqual({
+      user: userId,
+      fecha: { $gte: '2026-01-01', $lte: '2026-01-31' }
+    });
+    expect(Reserva.countDocuments).toHaveBeenCalledWith(filter);
+    expect(query.skip).toHaveBeenCalledWith(5);
+    expect(result.pagination).toEqual({
+      page: 2,
+      limit: 5,
+      total: 1,
+      totalPages: 1
+    });
+  });
+
+  test('rejects invalid travel date ranges before querying MongoDB', async () => {
+    const userId = new mongoose.Types.ObjectId();
+
+    await expect(ReservaRepo.findMine({
+      userId,
+      fechaDesde: '2026-02-30'
+    })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(ReservaRepo.findMine({
+      userId,
+      fechaDesde: '2026-02-02',
+      fechaHasta: '2026-02-01'
+    })).rejects.toMatchObject({ statusCode: 400 });
+
+    expect(Reserva.find).not.toHaveBeenCalled();
+    expect(Reserva.countDocuments).not.toHaveBeenCalled();
+  });
 });

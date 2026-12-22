@@ -3,7 +3,7 @@ import { getRutas, getCiudadesRutas, createRuta, updateRuta, deleteRuta, getTerm
 import { ConfirmPopup } from '../../components/Popup';
 import useFeedback from '../../hooks/useFeedback';
 
-const emptyForm = { from: '', to: '', price: '', duration: '', horaSalida: '08:00', seats: 40, salidas: [] };
+const emptyForm = { from: '', to: '', price: '', duration: '', seats: 40, salidas: [] };
 
 const preventNonNumericKeys = (event) => {
   if (['e', 'E', '+', '-'].includes(event.key)) {
@@ -37,13 +37,21 @@ const dateToValue = (date) => {
   return `${year}-${month}-${day}`;
 };
 
+const horaActual = (date = new Date()) => `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+
+const esSalidaPasada = (salida, ahora = new Date()) => {
+  if (!salida?.fecha || !salida?.horaSalida) return false;
+  const salidaDate = new Date(`${salida.fecha}T${salida.horaSalida}:00`);
+  return Number.isNaN(salidaDate.getTime()) || salidaDate <= ahora;
+};
+
 const valueToDate = (value) => {
   if (!value) return null;
   const [year, month, day] = value.split('-').map(Number);
   return new Date(year, month - 1, day);
 };
 
-function DatePicker({ value, min, onChange }) {
+function DatePicker({ value, min, onChange, disabled = false }) {
   const [open, setOpen] = useState(false);
   const [visibleMonth, setVisibleMonth] = useState(() => valueToDate(value) || valueToDate(min) || new Date());
   const pickerRef = useRef(null);
@@ -69,6 +77,7 @@ function DatePicker({ value, min, onChange }) {
         className="input date-picker__trigger"
         aria-haspopup="dialog"
         aria-expanded={open}
+        disabled={disabled}
         onClick={() => {
           if (!open) setVisibleMonth(selectedDate || minDate || new Date());
           setOpen(current => !current);
@@ -174,14 +183,26 @@ export default function AdminRutas() {
   const handleCreate = async (e) => {
     e.preventDefault();
     try {
+      if (form.salidas.some((salida) => !salida.historica && (!salida.fecha || !salida.horaSalida))) {
+        mostrarError('Completa la fecha y la hora de cada salida programada.', 'Salida incompleta');
+        return;
+      }
+
+      const salidasConFecha = form.salidas.filter((salida) => salida.fecha && salida.horaSalida);
+      if (salidasConFecha.some((salida) => !salida.historica && esSalidaPasada(salida))) {
+        mostrarError('Las salidas programadas deben ser posteriores a la fecha y hora actuales.', 'Fecha de salida no válida');
+        return;
+      }
+
       const payload = {
         from: form.from.trim(),
         to: form.to.trim(),
         price: redondearCentavos(form.price),
         duration: Number(form.duration),
-        horaSalida: form.horaSalida.trim(),
-        seats: Number(form.seats) || 40,
-        salidas: form.salidas.filter((salida) => salida.fecha && salida.horaSalida)
+        seats: 40,
+        salidas: form.salidas
+          .filter((salida) => salida.historica || (salida.fecha && salida.horaSalida))
+          .map(({ historica, ...salida }) => salida)
       };
 
       if (editingId) await updateRuta(editingId, payload);
@@ -228,9 +249,13 @@ export default function AdminRutas() {
       to: ruta.to || '',
       price: ruta.price ?? '',
       duration: numericDuration,
-      horaSalida: ruta.horaSalida || '08:00',
-      seats: ruta.seats || 40,
-      salidas: Array.isArray(ruta.salidas) ? ruta.salidas.map(({ fecha, horaSalida, activo = true }) => ({ fecha, horaSalida, activo })) : []
+      seats: 40,
+      salidas: Array.isArray(ruta.salidas) ? ruta.salidas.map(({ fecha, horaSalida, activo = true }) => ({
+        fecha,
+        horaSalida,
+        activo,
+        historica: esSalidaPasada({ fecha, horaSalida })
+      })) : []
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -275,7 +300,7 @@ export default function AdminRutas() {
                   <td>{r.to}</td>
                   <td>${r.price}</td>
                   <td>{r.duration}</td>
-                  <td>{r.salidas?.length ? `${r.salidas.length} programadas` : `Base: ${r.horaSalida || '08:00'}`}</td>
+                  <td>{r.salidas?.length ? `${r.salidas.length} programadas` : 'Sin salidas programadas'}</td>
                   <td>{r.seats}</td>
                   <td>
                     <button className="btn btn-secondary" onClick={() => startEdit(r)}>Editar</button>
@@ -314,7 +339,7 @@ export default function AdminRutas() {
       <div className="dashboard-section admin-rutas-form-section">
         <h2>Nueva ruta</h2>
         <p style={{ color: '#666', fontSize: '13px', marginTop: 0 }}>Precio en USD entre 3 y 20, con los centavos que necesites (por ejemplo 5.26). Es exactamente lo que se cobrará en PayPal por asiento. El nombre se genera como "Origen - Destino".</p>
-        <form onSubmit={handleCreate} className="user-form">
+        <form onSubmit={handleCreate} className="user-form admin-rutas-form">
           <div className="form-row" style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
             <div className="field">
               <label htmlFor="ruta-origen">Origen</label>
@@ -338,20 +363,17 @@ export default function AdminRutas() {
               <label htmlFor="ruta-duracion">Duración (horas)</label>
               <input id="ruta-duracion" className="input" type="number" inputMode="decimal" min="1" max="16" step="any" placeholder="Ej. 2.25" value={form.duration} onKeyDown={preventNonNumericKeys} onChange={e => setForm({ ...form, duration: onlyDecimalInput(e.target.value) })} required />
             </div>
-            <div className="field">
-              <label htmlFor="ruta-salida">Hora de salida</label>
-              <input id="ruta-salida" className="input" type="time" value={form.horaSalida} onChange={e => setForm({ ...form, horaSalida: e.target.value })} required />
-            </div>
-            <div className="field" style={{ minWidth: '100%' }}>
+            <div className="field admin-rutas__salidas-field">
               <p className="field-label">Salidas programadas</p>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'end' }}>
+              <div className="admin-rutas__salidas-lista">
                 {form.salidas.map((salida, index) => (
-                  <div key={`${salida.fecha}-${salida.horaSalida}-${index}`} style={{ display: 'flex', gap: '6px', alignItems: 'end' }}>
+                  <div key={`${salida.fecha}-${salida.horaSalida}-${index}`} className="admin-rutas__salida">
                     <label>
-                      Fecha
+                      {salida.historica ? 'Fecha (histórica)' : 'Fecha'}
                       <DatePicker
-                        min={new Date().toLocaleDateString('en-CA')}
+                        min={dateToValue(new Date())}
                         value={salida.fecha}
+                        disabled={salida.historica}
                         onChange={(fecha) => setForm((current) => ({
                           ...current,
                           salidas: current.salidas.map((item, i) => i === index ? { ...item, fecha } : item)
@@ -360,20 +382,28 @@ export default function AdminRutas() {
                     </label>
                     <label>
                       Hora
-                      <input className="input" type="time" value={salida.horaSalida}
+                      <input
+                        className="input"
+                        type="time"
+                        value={salida.horaSalida}
+                        min={salida.fecha === dateToValue(new Date()) ? horaActual() : undefined}
+                        disabled={salida.historica}
                         onChange={(e) => setForm((current) => ({ ...current, salidas: current.salidas.map((item, i) => i === index ? { ...item, horaSalida: e.target.value } : item) }))} />
                     </label>
-                    <button type="button" className="btn btn-ghost" onClick={() => setForm((current) => ({ ...current, salidas: current.salidas.filter((_, i) => i !== index) }))}>Quitar</button>
+                    <button type="button" className="btn btn-ghost" disabled={salida.historica} onClick={() => setForm((current) => ({ ...current, salidas: current.salidas.filter((_, i) => i !== index) }))}>Quitar</button>
                   </div>
                 ))}
-                <button type="button" className="btn btn-secondary" onClick={() => setForm((current) => ({ ...current, salidas: [...current.salidas, { fecha: '', horaSalida: current.horaSalida || '08:00', activo: true }] }))}>
+                <button type="button" className="btn btn-secondary" onClick={() => setForm((current) => ({ ...current, salidas: [...current.salidas, { fecha: '', horaSalida: '', activo: true }] }))}>
                   + Agregar salida
                 </button>
               </div>
+              {form.salidas.some((salida) => salida.historica) && (
+                <small className="admin-rutas__historico">Las salidas pasadas se conservan para el historial y no se pueden modificar.</small>
+              )}
               <small>Si agregas salidas programadas, serán las fechas disponibles para comprar esta ruta.</small>
             </div>
             {(form.from || form.to) && (
-              <div className="admin-terminales" style={{ minWidth: '100%' }} aria-live="polite">
+              <div className="admin-terminales admin-rutas__terminales-field" aria-live="polite">
                 {form.from && (
                   <span className="admin-terminales__item">
                     <strong>Sale de</strong> {terminalDeCiudad(terminales, form.from)?.nombre}
@@ -389,12 +419,14 @@ export default function AdminRutas() {
                 )}
               </div>
             )}
-            <div className="field">
+            <div className="field admin-rutas__seats-field">
               <label htmlFor="ruta-asientos">Asientos</label>
-              <input id="ruta-asientos" className="input" type="number" inputMode="numeric" min="1" max="80" value={form.seats} onKeyDown={preventNonNumericKeys} onChange={e => setForm({ ...form, seats: onlyIntegerInput(e.target.value) })} />
+              <input id="ruta-asientos" className="input" type="number" value={40} readOnly aria-readonly="true" />
             </div>
-            <button type="submit" className="btn btn-primary">{editingId ? 'Guardar cambios' : 'Crear ruta'}</button>
-            {editingId && <button type="button" className="btn btn-secondary" onClick={() => { setEditingId(null); setForm(emptyForm); }}>Cancelar</button>}
+            <div className="admin-rutas__form-actions">
+              <button type="submit" className="btn btn-primary admin-rutas__save">{editingId ? 'Guardar cambios' : 'Crear ruta'}</button>
+              {editingId && <button type="button" className="btn btn-secondary admin-rutas__cancel" onClick={() => { setEditingId(null); setForm(emptyForm); }}>Cancelar</button>}
+            </div>
           </div>
         </form>
       </div>

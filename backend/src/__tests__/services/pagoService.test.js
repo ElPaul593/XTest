@@ -9,6 +9,9 @@ jest.mock('../../models/pagoModel', () => ({
 jest.mock('../../models/reservaModel', () => ({
   create: jest.fn()
 }));
+jest.mock('../../models/rutaModel', () => ({
+  findById: jest.fn()
+}));
 jest.mock('../../services/boletoEmailService', () => ({
   enviarBoletoPorCorreo: jest.fn()
 }));
@@ -23,19 +26,25 @@ jest.mock('../../utils/finanzas', () => ({
 const axios = require('axios');
 const Pago = require('../../models/pagoModel');
 const Reserva = require('../../models/reservaModel');
+const Ruta = require('../../models/rutaModel');
 const BoletoEmailService = require('../../services/boletoEmailService');
 const PagoService = require('../../services/pagoService');
+
+const rutaConSalidaFutura = () => ({
+  salidas: [{ fecha: '2099-12-10', horaSalida: '10:00', activo: true }]
+});
 
 describe('PagoService.crearOrden', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    Ruta.findById.mockResolvedValue(rutaConSalidaFutura());
   });
 
   test('rechaza la orden cuando el checkout devuelve asientos distintos a los seleccionados', async () => {
     axios.mockResolvedValue({ data: {
       orderId: 'ORDER-123',
       rutaId: 'ruta-1',
-      fecha: '2026-12-10',
+      fecha: '2099-12-10',
       asientos: [40, 40]
     } });
 
@@ -55,7 +64,7 @@ describe('PagoService.crearOrden', () => {
     axios.mockResolvedValue({ data: {
       orderId: 'ORDER-123',
       rutaId: 'ruta-1',
-      fecha: '2026-12-10',
+      fecha: '2099-12-10',
       asientos: [18, 14],
       cobro: { moneda: 'USD', valor: '25.00' }
     } });
@@ -70,6 +79,23 @@ describe('PagoService.crearOrden', () => {
     expect(Pago.create).toHaveBeenCalledWith(expect.objectContaining({ asientos: [14, 18] }));
     expect(orden.asientos).toEqual([14, 18]);
   });
+
+  test('rechaza la orden cuando la salida de la ruta ya pasó', async () => {
+    axios.mockResolvedValue({ data: {
+      orderId: 'ORDER-123',
+      rutaId: 'ruta-1',
+      fecha: '2000-12-10',
+      asientos: [14]
+    } });
+
+    await expect(PagoService.crearOrden({
+      user: { _id: 'user-123' },
+      holdIds: ['hold-14'],
+      seatNumbers: [14]
+    })).rejects.toMatchObject({ statusCode: 409 });
+
+    expect(Pago.create).not.toHaveBeenCalled();
+  });
 });
 
 describe('PagoService.aprobar', () => {
@@ -78,12 +104,15 @@ describe('PagoService.aprobar', () => {
     user: 'user-123',
     estado: 'EN_REVISION',
     asientos: [14, 18],
+    ruta: 'ruta-1',
+    fecha: '2099-12-10',
     save: jest.fn()
   });
 
   beforeEach(() => {
     jest.clearAllMocks();
     BoletoEmailService.enviarBoletoPorCorreo.mockResolvedValue({ ok: true });
+    Ruta.findById.mockResolvedValue(rutaConSalidaFutura());
   });
 
   test('no marca el pago como pagado si la API externa responde 404', async () => {
@@ -133,6 +162,7 @@ describe('PagoService.capturarOrden', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     BoletoEmailService.enviarBoletoPorCorreo.mockResolvedValue({ ok: true });
+    Ruta.findById.mockResolvedValue(rutaConSalidaFutura());
   });
 
   const pagoCreado = () => ({
@@ -140,6 +170,8 @@ describe('PagoService.capturarOrden', () => {
     user: 'user-123',
     estado: 'CREADA',
     asientos: [14, 18],
+    ruta: 'ruta-1',
+    fecha: '2099-12-10',
     save: jest.fn()
   });
 
@@ -173,6 +205,18 @@ describe('PagoService.capturarOrden', () => {
     });
     expect(JSON.stringify(result)).not.toContain('privado@example.com');
     expect(pago.boletoEmailEnviado).toBe(true);
+  });
+
+  test('no captura un pago cuando su salida ya pasó', async () => {
+    const pago = { ...pagoCreado(), fecha: '2000-12-10' };
+    Pago.findOne.mockResolvedValue(pago);
+
+    await expect(PagoService.capturarOrden({
+      user: { _id: 'user-123' },
+      orderId: 'ORDER-123'
+    })).rejects.toMatchObject({ statusCode: 409 });
+
+    expect(axios).not.toHaveBeenCalled();
   });
 
   test('mantiene la compra confirmada e informa el fallo de envío sin datos sensibles', async () => {

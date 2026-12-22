@@ -25,10 +25,9 @@ vi.mock('../services/boletos', () => ({
 }));
 
 vi.mock('../components/BusSeatSelector', () => ({
-  default: ({ rutaId, fecha, onClose, onReservationComplete }) => (
+  default: ({ rutaId, fecha, onClose }) => (
     <section aria-label="Selector de asientos">
       <span>{rutaId} · {fecha}</span>
-      <button type="button" onClick={() => onReservationComplete({ reservaId: 'res-1' })}>Completar reserva</button>
       <button type="button" onClick={onClose}>Cerrar selector</button>
     </section>
   )
@@ -48,7 +47,18 @@ vi.mock('../components/Popup', () => ({
 }));
 
 const rutas = [
-  { _id: 'ruta-1', from: 'Quito', to: 'Ambato', price: 20 }
+  {
+    _id: 'ruta-1',
+    from: 'Quito',
+    to: 'Ambato',
+    price: 20,
+    salidas: [
+      { fecha: '2099-12-21', horaSalida: '10:00' },
+      { fecha: '2099-12-22', horaSalida: '11:00' },
+      { fecha: '2099-12-21', horaSalida: '12:00', activo: false }
+    ]
+  },
+  { _id: 'ruta-sin-salida', from: 'Cuenca', to: 'Loja', price: 15, salidas: [] }
 ];
 
 function LocationOutput() {
@@ -87,19 +97,40 @@ describe('SeatBooking', () => {
     vi.clearAllMocks();
   });
 
-  it('selects a route and date, opens seats, and returns to the dashboard after booking', async () => {
-    vi.spyOn(console, 'log').mockImplementation(() => {});
+  it('selects a valid route and date, opens seats, and can return to the booking form', async () => {
     renderBooking();
     await screen.findByRole('option', { name: /Quito.*Ambato/ });
 
     fireEvent.change(screen.getByLabelText('Ruta:'), { target: { value: 'ruta-1' } });
-    fireEvent.change(screen.getByLabelText('Fecha de Viaje:'), { target: { value: '2026-12-21' } });
+    fireEvent.change(screen.getByLabelText('Fecha de Viaje:'), { target: { value: '2099-12-21' } });
     fireEvent.click(screen.getByRole('button', { name: /Reservar Ahora/ }));
     expect(await screen.findByRole('region', { name: 'Selector de asientos' })).toBeTruthy();
-    expect(screen.getByText('ruta-1 · 2026-12-21')).toBeTruthy();
+    expect(screen.getByText('ruta-1 · 2099-12-21')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Completar reserva' }));
-    await waitFor(() => expect(screen.getByLabelText('Ubicación').textContent).toBe('/dashboard'));
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar selector' }));
+    expect(await screen.findByLabelText('Ruta:')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Selector de asientos' })).toBeNull();
+  });
+
+  it('offers only routes with active future departures for the selected date', async () => {
+    renderBooking();
+    const routeSelect = await screen.findByLabelText('Ruta:');
+    expect(screen.getByRole('option', { name: /Quito.*Ambato/ })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: /Cuenca.*Loja/ })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Fecha de Viaje:'), { target: { value: '2099-12-22' } });
+    expect(screen.queryByRole('option', { name: /Quito.*Ambato/ })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Fecha de Viaje:'), { target: { value: '2099-12-23' } });
+    expect(screen.queryByRole('option', { name: /Quito.*Ambato/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /Reservar Ahora/ }).disabled).toBe(true);
+    expect(routeSelect).toBeTruthy();
+  });
+
+  it('does not open seat selection for a past or unscheduled booking URL', async () => {
+    renderBooking('/seat-booking?ruta=ruta-1&fecha=2000-12-21&hora=10%3A00');
+    expect(await screen.findByText('No hay una salida activa y futura para esta ruta en la fecha seleccionada.')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Selector de asientos' })).toBeNull();
+    expect(screen.getByRole('button', { name: /Reservar Ahora/ }).disabled).toBe(true);
   });
 
   it('confirms an approved PayPal order and supports resending its ticket', async () => {

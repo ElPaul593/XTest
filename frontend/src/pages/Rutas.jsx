@@ -7,6 +7,7 @@ import {
   getProvinciaDeCiudad
 } from '../constants/provincias';
 import { getRutas, getRutaById } from '../services/rutas';
+import { getFechaHoyEcuador, getFutureDepartures } from '../utils/bookingDates';
 import TripPlanner from '../components/TripPlanner';
 import RoutePreview from '../components/RoutePreview';
 import Icon from '../components/Icon';
@@ -100,8 +101,7 @@ function coincide(ruta, { origen, destino, ciudadOrigen, ciudadDestino }) {
     && (!ciudadDestino || ruta.destino === ciudadDestino);
 }
 
-// Fecha local: toISOString() usa UTC y en Ecuador daría "mañana" por la noche
-const hoyLocal = () => new Date().toLocaleDateString('en-CA');
+const claveSalida = (salida) => `${salida.fecha}|${salida.horaSalida}`;
 
 export default function Rutas() {
   // Desde Lugares se llega con el destino ya elegido
@@ -124,8 +124,9 @@ export default function Rutas() {
   const [rutasBase, setRutasBase] = useState([]);
   const [ciudadOrigen, setCiudadOrigen] = useState('');
   const [ciudadDestino, setCiudadDestino] = useState(destinoInicial);
-  const [fechaViajeMapa, setFechaViajeMapa] = useState(hoyLocal());
+  const [fechaViajeMapa, setFechaViajeMapa] = useState('');
   const [salidaPorRuta, setSalidaPorRuta] = useState({});
+  const [ahora, setAhora] = useState(() => new Date());
   const navigate = useNavigate();
   const token = localStorage.getItem('token');
 
@@ -164,6 +165,11 @@ export default function Rutas() {
       .finally(() => setLoadingRutas(false));
   }, []);
 
+  useEffect(() => {
+    const timer = setInterval(() => setAhora(new Date()), 15000);
+    return () => clearInterval(timer);
+  }, []);
+
   const formatearObjRuta = (ruta) => ({
     id: ruta._id || ruta.id,
     origen: ruta.from,
@@ -187,30 +193,36 @@ export default function Rutas() {
   });
 
   const todasLasRutas = useMemo(() => rutasBase.map(formatearObjRuta), [rutasBase]);
+  const rutasConSalidasFuturas = useMemo(() => todasLasRutas
+    .map((ruta) => ({ ...ruta, salidas: getFutureDepartures(ruta.salidas, '', ahora) }))
+    .filter((ruta) => ruta.salidas.length > 0),
+  [todasLasRutas, ahora]);
 
   // La búsqueda rápida ignora las provincias del mapa: solo filtra por ciudad
   const origen = modo === 'mapa' ? provinciaOrigen : '';
   const destino = modo === 'mapa' ? provinciaDestino : '';
 
   const opcionesProvincia = useMemo(() => ({
-    origen: agruparPorProvincia(todasLasRutas, 'provinciaOrigen', 'origen'),
+    origen: agruparPorProvincia(rutasConSalidasFuturas, 'provinciaOrigen', 'origen'),
     destino: agruparPorProvincia(
-      todasLasRutas.filter((ruta) => coincide(ruta, { origen })),
+      rutasConSalidasFuturas.filter((ruta) => coincide(ruta, { origen })),
       'provinciaDestino',
       'destino'
     ),
-  }), [todasLasRutas, origen]);
+  }), [rutasConSalidasFuturas, origen]);
 
-  const ciudadesSalida = ciudadesUnicas(todasLasRutas.filter((ruta) => coincide(ruta, { origen, destino })), 'origen');
+  const ciudadesSalida = ciudadesUnicas(rutasConSalidasFuturas.filter((ruta) => coincide(ruta, { origen, destino })), 'origen');
   const ciudadesLlegada = ciudadesUnicas(
-    todasLasRutas.filter((ruta) => coincide(ruta, { origen, destino, ciudadOrigen })),
+    rutasConSalidasFuturas.filter((ruta) => coincide(ruta, { origen, destino, ciudadOrigen })),
     'destino'
   );
 
-  const rutasMostradas = useMemo(() => todasLasRutas
+  const rutasMostradas = useMemo(() => rutasConSalidasFuturas
+    .map((ruta) => ({ ...ruta, salidas: getFutureDepartures(ruta.salidas, fechaViajeMapa, ahora) }))
+    .filter((ruta) => ruta.salidas.length > 0)
     .filter((ruta) => coincide(ruta, { origen, destino, ciudadOrigen, ciudadDestino }))
     .sort((a, b) => compararRutasPorPreferencia(a, b, provinciaUsuario)),
-  [todasLasRutas, origen, destino, ciudadOrigen, ciudadDestino, provinciaUsuario]);
+  [rutasConSalidasFuturas, fechaViajeMapa, ahora, origen, destino, ciudadOrigen, ciudadDestino, provinciaUsuario]);
 
   const cambiarModo = (nuevoModo) => {
     setModo(nuevoModo);
@@ -224,7 +236,7 @@ export default function Rutas() {
 
     if (paso === 'origen') {
       setProvinciaOrigen(provincia);
-      const destinoValido = !provincia || todasLasRutas.some((ruta) =>
+      const destinoValido = !provincia || rutasConSalidasFuturas.some((ruta) =>
         coincide(ruta, { origen: provincia, destino: provinciaDestino }));
       if (!destinoValido) setProvinciaDestino('');
       if (provincia) setPasoActivo('destino');
@@ -237,10 +249,7 @@ export default function Rutas() {
 
   /** Salida elegida en una fila (o la primera disponible). */
   const salidaDeRuta = (ruta) => {
-    const salidas = ruta.salidas.length
-      ? ruta.salidas
-      : [{ fecha: fechaViajeMapa, horaSalida: ruta.horaSalida }];
-    return salidas.find((item) => item.fecha === salidaPorRuta[ruta.id]) || salidas[0];
+    return ruta.salidas.find((item) => claveSalida(item) === salidaPorRuta[ruta.id]) || ruta.salidas[0];
   };
 
   /**
@@ -281,9 +290,15 @@ export default function Rutas() {
   // la ruta enfocada deja de estar en la lista, se quita.
   const busquedaConcreta = (modo === 'mapa' && provinciaOrigen && provinciaDestino) || (ciudadOrigen && ciudadDestino);
   useEffect(() => {
-    if (rutaFoco && !rutasMostradas.some((r) => r.id === rutaFoco.id)) {
-      setRutaFoco(null);
-      setSalidaFoco(null);
+    if (rutaFoco) {
+      const rutaActual = rutasMostradas.find((ruta) => ruta.id === rutaFoco.id);
+      if (!rutaActual) {
+        setRutaFoco(null);
+        setSalidaFoco(null);
+      } else if (!salidaFoco || !getFutureDepartures([salidaFoco], fechaViajeMapa, ahora).length) {
+        setRutaFoco(rutaActual);
+        setSalidaFoco(salidaDeRuta(rutaActual));
+      }
       return;
     }
     if (!rutaFoco && busquedaConcreta && rutasMostradas.length > 0) {
@@ -293,7 +308,7 @@ export default function Rutas() {
   }, [rutasMostradas, busquedaConcreta]);
 
   const irAElegirAsientos = (ruta, salida) => {
-    if (!salida?.fecha) return;
+    if (!salida?.fecha || !getFutureDepartures([salida], fechaViajeMapa, new Date()).length) return;
     navigate(`/seat-booking?ruta=${encodeURIComponent(ruta.id)}&fecha=${encodeURIComponent(salida.fecha)}&hora=${encodeURIComponent(salida.horaSalida)}`);
   };
 
@@ -376,10 +391,8 @@ export default function Rutas() {
 
       <div className="rutas-resultados__lista">
         {rutasMostradas.map((ruta) => {
-          const salidas = ruta.salidas.length
-            ? ruta.salidas
-            : [{ fecha: fechaViajeMapa, horaSalida: ruta.horaSalida }];
-          const salida = salidas.find((item) => item.fecha === salidaPorRuta[ruta.id]) || salidas[0];
+            const salidas = ruta.salidas;
+            const salida = salidaDeRuta(ruta);
           const activa = rutaFoco?.id === ruta.id;
           return (
             <article key={ruta.id} className={`ruta-fila${activa ? ' ruta-fila--activa' : ''}`}>
@@ -392,13 +405,13 @@ export default function Rutas() {
                       <select
                         value={salida.fecha}
                         onChange={(event) => {
-                          const fecha = event.target.value;
-                          setSalidaPorRuta((current) => ({ ...current, [ruta.id]: fecha }));
-                          if (activa) setSalidaFoco(salidas.find((item) => item.fecha === fecha) || salida);
+                          const clave = event.target.value;
+                          setSalidaPorRuta((current) => ({ ...current, [ruta.id]: clave }));
+                          if (activa) setSalidaFoco(salidas.find((item) => claveSalida(item) === clave) || salida);
                         }}
                         aria-label={`Salida de ${ruta.origen} a ${ruta.destino}`}
                       >
-                        {salidas.map((item) => <option key={`${item.fecha}-${item.horaSalida}`} value={item.fecha}>{item.fecha} · {item.horaSalida}</option>)}
+                        {salidas.map((item) => <option key={claveSalida(item)} value={claveSalida(item)}>{item.fecha} · {item.horaSalida}</option>)}
                       </select>
                     </label>
                   ) : `${salida.fecha} · ${salida.horaSalida}`} · {ruta.duracion} · {ruta.asientos} asientos
@@ -422,8 +435,8 @@ export default function Rutas() {
                 <button
                   type="button"
                   className="ruta-fila__btn ruta-fila__btn--principal"
-                  disabled={!salida?.fecha}
-                  title={salida?.fecha ? undefined : 'Esta ruta no tiene una salida programada'}
+                  disabled={!salida?.fecha || !getFutureDepartures([salida], fechaViajeMapa, ahora).length}
+                  title={salida?.fecha ? undefined : 'Esta ruta no tiene una salida futura programada para la fecha elegida'}
                   onClick={() => irAElegirAsientos(ruta, salida)}
                 >
                   Elegir
@@ -466,10 +479,18 @@ export default function Rutas() {
               <input
                 type="date"
                 value={fechaViajeMapa}
-                min={hoyLocal()}
+                min={getFechaHoyEcuador(ahora)}
                 onChange={(e) => setFechaViajeMapa(e.target.value)}
               />
             </label>
+            <button
+              type="button"
+              className="compra-fecha__todas"
+              aria-pressed={!fechaViajeMapa}
+              onClick={() => setFechaViajeMapa('')}
+            >
+              Todas las fechas
+            </button>
           </div>
         </div>
 

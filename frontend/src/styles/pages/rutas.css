@@ -147,6 +147,25 @@
   color: var(--text);
 }
 
+.compra-fecha__todas {
+  min-height: 38px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.compra-fecha__todas[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink, #0b0b0d);
+}
+
 .compra-rapida {
   display: flex;
   flex-direction: column;
@@ -379,6 +398,13 @@
   border-radius: var(--radius-md);
   background: var(--surface);
   color: var(--text);
+}
+
+.trip-step__field select optgroup {
+  background-color: var(--surface);
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 700;
 }
 
 .trip-step__clear {

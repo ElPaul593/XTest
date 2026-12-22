@@ -100,6 +100,36 @@ describe('AdminVerificadores', () => {
     expect(screen.getByText('correo duplicado')).toBeTruthy();
   });
 
+  it('explains that a registered identity cannot be reused without bypassing uniqueness', async () => {
+    createUser.mockRejectedValueOnce(new Error('Ya existe una cuenta con esa cédula.'));
+    render(<AdminVerificadores />);
+    await screen.findByText('Todavía no hay verificadores. Crea el primero arriba.');
+
+    fireEvent.change(screen.getByLabelText('Cédula'), { target: { value: '0102030405' } });
+    completarCamposComunes();
+    fireEvent.click(screen.getByRole('button', { name: 'Crear verificador' }));
+
+    expect(await screen.findByText('Dato ya registrado')).toBeTruthy();
+    expect(screen.getByText('Ya existe una cuenta con esa cédula.')).toBeTruthy();
+    expect(createUser).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows when a stale database index is blocking a new passport verifier', async () => {
+    createUser.mockRejectedValueOnce(new Error(
+      'La base de datos tiene desactualizado el índice de cédula y está bloqueando pasaportes nuevos.'
+    ));
+    render(<AdminVerificadores />);
+    await screen.findByText('Todavía no hay verificadores. Crea el primero arriba.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pasaporte' }));
+    fireEvent.change(screen.getByLabelText('Pasaporte'), { target: { value: 'AB123456' } });
+    completarCamposComunes();
+    fireEvent.click(screen.getByRole('button', { name: 'Crear verificador' }));
+
+    expect(await screen.findByText('Índice de base de datos desactualizado')).toBeTruthy();
+    expect(screen.getByText(/está bloqueando pasaportes nuevos/)).toBeTruthy();
+  });
+
   it('discards route edits or saves the selected assignment', async () => {
     listUsers.mockResolvedValue([{
       _id: 'user-1',

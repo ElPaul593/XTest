@@ -139,7 +139,13 @@ export default function AdminVerificadores() {
       setRutasNuevo([]);
       cargar();
     } catch (err) {
-      mostrarError(err, 'No se pudo crear el verificador');
+      if (/desactualizado el índice de cédula/i.test(err?.message || '')) {
+        mostrarError(err, 'Índice de base de datos desactualizado');
+      } else if (/ya existe una cuenta con (esa cédula|ese pasaporte|ese correo)/i.test(err?.message || '')) {
+        mostrarError(err, 'Dato ya registrado');
+      } else {
+        mostrarError(err, 'No se pudo crear el verificador');
+      }
     } finally {
       setCreando(false);
     }

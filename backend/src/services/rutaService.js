@@ -67,6 +67,7 @@ exports.remove = async (id) => {
 
 exports.create = async (data) => {
   const payload = { ...data };
+  payload.seats = 40;
   const endpoints = await validateRouteEndpoints(payload);
   payload.from = endpoints.from;
   payload.to = endpoints.to;
@@ -81,6 +82,7 @@ exports.create = async (data) => {
 
 exports.update = async (id, data) => {
   const payload = { ...data };
+  payload.seats = 40;
   const endpoints = await validateRouteEndpoints(payload, id);
   payload.from = endpoints.from;
   payload.to = endpoints.to;
