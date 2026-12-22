@@ -36,4 +36,22 @@ describe('Security-sensitive query and recovery validation', () => {
     expect(reservaSchemas.query.validate({ userId: objectId }).error).toBeUndefined();
     expect(reservaSchemas.query.validate({ userId: { $ne: null } }).error).toBeDefined();
   });
+
+  test('validates owned-reservation travel date filters and defaults pagination', () => {
+    const valid = reservaSchemas.mine.validate({
+      fechaDesde: '2026-12-01',
+      fechaHasta: '2026-12-31'
+    });
+    expect(valid.error).toBeUndefined();
+    expect(valid.value).toMatchObject({ page: 1, limit: 10 });
+
+    expect(reservaSchemas.mine.validate({ fechaDesde: '2026-02-30' }).error).toBeDefined();
+    expect(reservaSchemas.mine.validate({
+      fechaDesde: '2026-12-31',
+      fechaHasta: '2026-12-01'
+    }).error).toBeDefined();
+    expect(reservaSchemas.mine.validate({
+      fechaDesde: { $gte: '2026-12-01' }
+    }).error).toBeDefined();
+  });
 });

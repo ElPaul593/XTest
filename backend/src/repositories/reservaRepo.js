@@ -124,23 +124,25 @@ exports.findMine = async (options = {}) => {
   const query = { user: validarUsuarioId(userId) };
 
   if (fechaDesde || fechaHasta) {
-    query.fecha = {};
-    if (fechaDesde) query.fecha.$gte = validarFechaViaje(fechaDesde);
-    if (fechaHasta) query.fecha.$lte = validarFechaViaje(fechaHasta);
-    if (fechaDesde && fechaHasta && query.fecha.$gte > query.fecha.$lte) {
+    const dateFilter = {};
+    if (fechaDesde) dateFilter.$gte = validarFechaViaje(fechaDesde);
+    if (fechaHasta) dateFilter.$lte = validarFechaViaje(fechaHasta);
+    if (fechaDesde && fechaHasta && dateFilter.$gte > dateFilter.$lte) {
       throw new AppError('El rango de fechas del viaje no es válido', 400);
     }
+    query.fecha = mongoose.trusted(dateFilter);
   }
 
+  const safeQuery = mongoose.sanitizeFilter(query);
   const skip = (page - 1) * limit;
   const [data, total] = await Promise.all([
-    Reserva.find(query)
+    Reserva.find(safeQuery)
       .populate('ruta', 'from to price duration horaSalida duracionEstimada polyline')
       .lean()
       .skip(skip)
       .limit(Number(limit))
       .sort({ createdAt: -1 }),
-    Reserva.countDocuments(query)
+    Reserva.countDocuments(safeQuery)
   ]);
 
   return {

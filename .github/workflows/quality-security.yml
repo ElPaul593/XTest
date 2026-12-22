@@ -24,8 +24,8 @@ jobs:
       matrix:
         module: [backend, frontend]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
 
@@ -51,7 +51,7 @@ jobs:
 
       - name: Preserve dependency audit evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: xtest-audit-${{ matrix.module }}
           path: ${{ matrix.module }}/npm-audit.json
@@ -67,7 +67,7 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Initialize CodeQL for JavaScript and TypeScript
         uses: github/codeql-action/init@v4
         with:
