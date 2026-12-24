@@ -4,6 +4,7 @@ on:
     paths:
       - 'e2e/**'
       - 'frontend/**'
+      - 'backend/**'
       - '.github/workflows/playwright-e2e.yml'
   workflow_dispatch:
 permissions:
@@ -11,7 +12,7 @@ permissions:
 jobs:
   playwright:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,6 +34,11 @@ jobs:
         working-directory: e2e
         env:
           CI: 'true'
+      - name: Run persistence E2E
+        run: npm run test:persistence
+        working-directory: e2e
+        env:
+          CI: 'true'
       - name: Collect reports and videos
         if: always()
         uses: actions/upload-artifact@v4
@@ -41,4 +47,7 @@ jobs:
           path: |
             e2e/playwright-report
             e2e/test-results
+            e2e/playwright-persistence-report
+            e2e/test-results-persistence
+            e2e/test-results/persistence-results.xml
           retention-days: 14

@@ -6,7 +6,7 @@ export default defineConfig({
   expect: { timeout: 12000 },
   retries: process.env.CI ? 1 : 0,
   reporter: [['list'], ['html', { outputFolder: 'playwright-report', open: 'never' }], ['junit', { outputFile: 'test-results/results.xml' }]],
-  use: { baseURL: 'http://127.0.0.1:5173', screenshot: 'only-on-failure', trace: 'retain-on-failure', video: 'on' },
+  use: { baseURL: 'http://127.0.0.1:5173', screenshot: 'only-on-failure', trace: 'on', video: 'on' },
   projects: [{ name: 'chromium', use: devices['Desktop Chrome'] }],
   webServer: {
     command: 'npm run dev -- --host 127.0.0.1 --port 5173 --strictPort',

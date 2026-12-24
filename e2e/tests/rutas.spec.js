@@ -16,6 +16,7 @@ test('XT-E2E-08 | el mapa filtra provincias y muestra solo rutas compatibles', a
   await session(page);
   await mockApi(page);
   await page.goto('/boletos');
+  await page.getByRole('button',{name:'Todas las fechas'}).click();
 
   await page.getByLabel('Salgo de').selectOption('Pichincha');
   await expect(page.getByLabel('Voy a').locator('option:enabled')).toHaveCount(2);
@@ -30,27 +31,23 @@ test('XT-E2E-09 | los horarios activos llegan al mapa y a la reserva', async ({p
   await session(page);
   await mockApi(page, { routeFixtures: [routeWithScheduledDepartures, routes[1]] });
   await page.goto('/boletos');
+  await page.getByRole('button',{name:'Todas las fechas'}).click();
   await page.getByRole('button',{name:'Búsqueda rápida'}).click();
 
   const fila = page.locator('.ruta-fila').filter({hasText:'Quito → Guayaquil'});
   const salidas = fila.getByLabel('Salida de Quito a Guayaquil');
   await expect(salidas.locator('option')).toHaveCount(2);
-  await expect(salidas.locator('option').nth(0)).toHaveAttribute('value', '2099-12-30');
-  await expect(salidas.locator('option').nth(1)).toHaveAttribute('value', '2099-12-31');
-  await salidas.selectOption('2099-12-31');
+  await expect(salidas.locator('option').nth(0)).toHaveAttribute('value', '2099-12-30|10:00');
+  await expect(salidas.locator('option').nth(1)).toHaveAttribute('value', '2099-12-31|11:30');
+  await salidas.selectOption('2099-12-31|11:30');
 
-  await fila.getByRole('button',{name:'Ver trayecto'}).click();
-  const mapa = page.getByRole('dialog',{name:'Mapa del trayecto'});
-  await expect(mapa).toBeVisible();
-  await expect(mapa).toContainText('Duración estimada: 1 h 0 min');
-  await expect(mapa.locator('.ruta-map-arrival').nth(0)).toContainText('11:30');
-  const llegadaEsperada = await page.evaluate(() =>
-    new Intl.DateTimeFormat('es-EC', { dateStyle:'medium', timeStyle:'short' })
-      .format(new Date(2099, 11, 31, 12, 30))
-  );
-  await expect(mapa.locator('.ruta-map-arrival').nth(1)).toContainText(llegadaEsperada);
+  await fila.getByRole('button',{name:'Ver en mapa'}).click();
+  const trayecto = page.getByLabel('Trayecto Quito a Guayaquil');
+  await expect(trayecto).toBeVisible();
+  await expect(trayecto.locator('.route-preview__datos')).toContainText('11:30');
+  await expect(trayecto.locator('.route-preview__datos')).toContainText('12:30');
+  await expect(trayecto.locator('.route-preview__datos')).toContainText('1 h 0 min');
 
-  await mapa.getByRole('button',{name:'Cerrar mapa'}).click();
   await fila.getByRole('button',{name:'Elegir'}).click();
   await expect(page).toHaveURL(/\/seat-booking\?/);
   const bookingUrl = new URL(page.url());

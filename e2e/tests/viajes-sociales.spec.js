@@ -187,6 +187,7 @@ test('XT-E2E-15 | el pasajero selecciona asiento y completa el checkout de prueb
   await test.step('Busca un viaje, elige la ruta y selecciona un asiento disponible', async () => {
     await page.goto('/boletos');
     await page.getByRole('button',{name:'Búsqueda rápida'}).click();
+    await page.getByRole('button',{name:'Todas las fechas'}).click();
     await page.locator('.ruta-fila').filter({hasText:'Quito → Guayaquil'}).getByRole('button',{name:'Elegir'}).click();
     await page.getByRole('button',{name:'Asiento 1, ventana, disponible'}).click();
     await expect(page.getByText('Total a pagar')).toBeVisible();

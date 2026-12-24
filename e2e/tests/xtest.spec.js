@@ -35,6 +35,7 @@ test('XT-E2E-04 | viajes: búsqueda rápida filtra rutas por ciudad', async ({pa
   await page.goto('/boletos');
   await expect(page.getByRole('heading',{name:'Comprar boletos'})).toBeVisible();
   await page.getByRole('button',{name:'Búsqueda rápida'}).click();
+  await page.getByRole('button',{name:'Todas las fechas'}).click();
   await expect(page.locator('.ruta-fila')).toHaveCount(2);
   await page.getByLabel('Desde').selectOption('Quito');
   await expect(page.locator('.ruta-fila')).toHaveCount(1);
@@ -52,6 +53,7 @@ test('XT-E2E-05 | detalle del viaje permite abrir selección de asientos', async
   const api = await mockApi(page);
   await page.goto('/boletos');
   await page.getByRole('button',{name:'Búsqueda rápida'}).click();
+  await page.getByRole('button',{name:'Todas las fechas'}).click();
   const fila = page.locator('.ruta-fila').filter({hasText:'Quito → Guayaquil'});
   await expect(fila).toContainText('$15');
   await fila.getByRole('button',{name:'Elegir'}).click();

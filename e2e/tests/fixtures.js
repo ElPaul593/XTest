@@ -1,7 +1,7 @@
 export const traveler = { _id: 'user-e2e', cedula: '0999999999', nombre: 'Persona', apellido: 'Prueba', role: 'user' };
 export const routes = [
-  { _id: '507f1f77bcf86cd799439011', from: 'Quito', to: 'Guayaquil', price: 15, seats: 40, duration: '8 horas', horaSalida: '08:00', salidas: [] },
-  { _id: '507f1f77bcf86cd799439012', from: 'Cuenca', to: 'Quito', price: 12, seats: 38, duration: '7 horas', horaSalida: '09:00', salidas: [] }
+  { _id: '507f1f77bcf86cd799439011', from: 'Quito', to: 'Guayaquil', price: 15, seats: 40, duration: '8 horas', horaSalida: '08:00', salidas: [{ fecha: '2099-12-30', horaSalida: '08:00', activo: true }] },
+  { _id: '507f1f77bcf86cd799439012', from: 'Cuenca', to: 'Quito', price: 12, seats: 38, duration: '7 horas', horaSalida: '09:00', salidas: [{ fecha: '2099-12-30', horaSalida: '09:00', activo: true }] }
 ];
 export const places = [
   { _id: '507f191e810c19729de860aa', nombre: 'Malecón 2000', ciudad: 'Guayaquil', tipo: 'Cultural', descripcion: 'Paseo del río', precioEntrada: 0 },
