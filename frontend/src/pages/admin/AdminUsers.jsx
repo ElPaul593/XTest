@@ -60,7 +60,7 @@ export default function AdminUsers() {
 
   const [form, setForm] = useState(emptyCreate);
   const [editingId, setEditingId] = useState(null);
-  const [editForm, setEditForm] = useState({ email: '', nombre: '', apellido: '', telefono: '', provincia: '', role: 'USER', password: '', assignedRutas: [] });
+  const [editForm, setEditForm] = useState({ email: '', nombre: '', apellido: '', telefono: '', role: 'USER', password: '', assignedRutas: [] });
   const [rutas, setRutas] = useState([]);
   const [filtroEstado, setFiltroEstado] = useState('');
 
@@ -128,7 +128,7 @@ export default function AdminUsers() {
     setEditingId(u._id || u.id);
     setEditForm({
       email: u.email || '', nombre: u.nombre || '', apellido: u.apellido || '', telefono: u.telefono || '',
-      provincia: u.provincia || '', role: (u.role || 'USER').toUpperCase(), password: '',
+      role: (u.role || 'USER').toUpperCase(), password: '',
       assignedRutas: Array.isArray(u.assignedRutas) ? u.assignedRutas.map((r) => String(r._id || r)) : []
     });
   };
@@ -145,8 +145,8 @@ export default function AdminUsers() {
     try {
       const payload = { ...editForm };
       if (!payload.password) delete payload.password;
-      // Solo enviamos rutas asignadas para agentes; para otros roles las limpiamos.
-      payload.assignedRutas = payload.role === 'AGENTE' ? (payload.assignedRutas || []) : [];
+      // Solo enviamos rutas asignadas para agentes/verificadores; para otros roles las limpiamos.
+      payload.assignedRutas = (payload.role === 'AGENTE' || payload.role === 'VERIFICADOR') ? (payload.assignedRutas || []) : [];
       await updateUser(id, payload);
       setEditingId(null);
       load();
@@ -236,6 +236,7 @@ export default function AdminUsers() {
               <option value="USER">USER</option>
               <option value="ADMIN">ADMIN</option>
               <option value="AGENTE">AGENTE</option>
+              <option value="VERIFICADOR">VERIFICADOR</option>
             </select>
             <button type="submit" className="btn btn-primary">Crear</button>
           </div>
@@ -298,12 +299,12 @@ export default function AdminUsers() {
                       <td>{editing ? <input className="input" value={editForm.apellido} onChange={e => setEditForm({ ...editForm, apellido: e.target.value })} /> : u.apellido}</td>
                       <td>{editing ? <input className="input" type="email" value={editForm.email} onChange={e => setEditForm({ ...editForm, email: e.target.value })} /> : (u.email || '—')}</td>
                       <td>{editing ? <input className="input" value={editForm.telefono} onChange={e => setEditForm({ ...editForm, telefono: e.target.value })} /> : u.telefono}</td>
-                      <td>{editing ? <input className="input" value={editForm.provincia} onChange={e => setEditForm({ ...editForm, provincia: e.target.value })} /> : (u.provincia || '—')}</td>
+                      <td>{u.provincia || '—'}</td>
                       <td>
                         {editing
-                          ? <select className="input" value={editForm.role} onChange={e => setEditForm({ ...editForm, role: e.target.value })}><option value="USER">USER</option><option value="ADMIN">ADMIN</option><option value="AGENTE">AGENTE</option></select>
+                          ? <select className="input" value={editForm.role} onChange={e => setEditForm({ ...editForm, role: e.target.value })}><option value="USER">USER</option><option value="ADMIN">ADMIN</option><option value="AGENTE">AGENTE</option><option value="VERIFICADOR">VERIFICADOR</option></select>
                           : (u.role || 'USER').toUpperCase()}
-                        {editing && editForm.role === 'AGENTE' && (
+                        {editing && (editForm.role === 'AGENTE' || editForm.role === 'VERIFICADOR') && (
                           <div style={{ marginTop: '8px', maxHeight: '160px', overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: '6px', padding: '6px', minWidth: '200px' }}>
                             <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '4px' }}>Rutas asignadas:</div>
                             {rutas.length === 0 ? (

@@ -2,6 +2,34 @@ const mongoose = require('mongoose');
 const Reserva = require('../models/reservaModel');
 const AppError = require('../utils/AppError');
 
+const ESTADOS_RESERVA = new Set(['reserved', 'cancelled']);
+
+function validarUsuarioId(usuarioId) {
+  if (usuarioId instanceof mongoose.Types.ObjectId) return usuarioId;
+  if (typeof usuarioId !== 'string' || !/^[a-f\d]{24}$/i.test(usuarioId)) {
+    throw new AppError('El ID de usuario no es válido', 400);
+  }
+  return new mongoose.Types.ObjectId(usuarioId);
+}
+
+function validarFechaViaje(fecha) {
+  if (typeof fecha !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
+    throw new AppError('La fecha de viaje no es válida', 400);
+  }
+  const [year, month, day] = fecha.split('-').map(Number);
+  const parsed = new Date(0);
+  parsed.setUTCHours(0, 0, 0, 0);
+  parsed.setUTCFullYear(year, month - 1, day);
+  if (
+    parsed.getUTCFullYear() !== year
+    || parsed.getUTCMonth() !== month - 1
+    || parsed.getUTCDate() !== day
+  ) {
+    throw new AppError('La fecha de viaje no es válida', 400);
+  }
+  return fecha;
+}
+
 /**
  * PATRÓN DE DISEÑO: Repository Pattern
  * Repositorio que encapsula el acceso a datos de reservas.
@@ -38,11 +66,14 @@ exports.findAll = async (options = {}) => {
   const query = {};
 
   if (status) {
+    if (typeof status !== 'string' || !ESTADOS_RESERVA.has(status)) {
+      throw new AppError('El estado de reserva no es válido', 400);
+    }
     query.status = status;
   }
 
   if (userId) {
-    query.user = userId;
+    query.user = validarUsuarioId(userId);
   }
 
   if (from || to) {
@@ -75,6 +106,52 @@ exports.findAll = async (options = {}) => {
       limit: Number(limit),
       total,
       totalPages
+    }
+  };
+};
+
+/**
+ * Busca las reservas de un usuario, opcionalmente filtradas por fecha de viaje.
+ */
+exports.findMine = async (options = {}) => {
+  const {
+    page = 1,
+    limit = 10,
+    userId,
+    fechaDesde,
+    fechaHasta
+  } = options;
+  const query = { user: validarUsuarioId(userId) };
+
+  if (fechaDesde || fechaHasta) {
+    const dateFilter = {};
+    if (fechaDesde) dateFilter.$gte = validarFechaViaje(fechaDesde);
+    if (fechaHasta) dateFilter.$lte = validarFechaViaje(fechaHasta);
+    if (fechaDesde && fechaHasta && dateFilter.$gte > dateFilter.$lte) {
+      throw new AppError('El rango de fechas del viaje no es válido', 400);
+    }
+    query.fecha = mongoose.trusted(dateFilter);
+  }
+
+  const safeQuery = mongoose.sanitizeFilter(query);
+  const skip = (page - 1) * limit;
+  const [data, total] = await Promise.all([
+    Reserva.find(safeQuery)
+      .populate('ruta', 'from to price duration horaSalida duracionEstimada polyline')
+      .lean()
+      .skip(skip)
+      .limit(Number(limit))
+      .sort({ createdAt: -1 }),
+    Reserva.countDocuments(safeQuery)
+  ]);
+
+  return {
+    data,
+    pagination: {
+      page: Number(page),
+      limit: Number(limit),
+      total,
+      totalPages: Math.ceil(total / limit)
     }
   };
 };
@@ -139,7 +216,7 @@ exports.create = async (data) => {
     }
     throw err;
   } finally {
-    if (session) session.endSession();
+    if (session) await session.endSession();
   }
 };
 

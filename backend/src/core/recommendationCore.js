@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const CalificacionRepo = require('../repositories/calificacionRepo');
 const LugarTuristicoRepo = require('../repositories/lugarTuristicoRepo');
 const RutaRepo = require('../repositories/rutaRepo');
@@ -7,6 +8,21 @@ const {
   getProvinciaFromCedula
 } = require('../utils/provinciaUtils');
 const LugaresRecomendados = require('../models/lugaresRecomendadosModel');
+
+function validarObjectId(valor, campo) {
+  if (valor instanceof mongoose.Types.ObjectId) return valor;
+  if (typeof valor !== 'string' || !/^[a-f\d]{24}$/i.test(valor)) {
+    throw new TypeError(`${campo} debe ser un ObjectId válido`);
+  }
+  return new mongoose.Types.ObjectId(valor);
+}
+
+function validarTextoFiltro(valor, campo) {
+  if (typeof valor !== 'string' || !valor.trim() || valor.length > 100) {
+    throw new TypeError(`${campo} debe ser un texto válido`);
+  }
+  return valor.trim();
+}
 
 /**
  * PATRÓN DE DISEÑO: Service Layer Pattern / Core Business Logic
@@ -256,7 +272,7 @@ exports.getRecomendadosPorProvincia = async (provinciaOrigen, ciudadDestino, usu
       return lugar;
     });
     
-    console.log(`[RecommendationCore] Retornando ${resultado.length} recomendaciones para ${provinciaOrigen} -> ${ciudadDestino}`);
+    console.log(`[RecommendationCore] Retornando ${resultado.length} recomendaciones`);
     return resultado;
 
   } catch (error) {
@@ -275,8 +291,8 @@ exports.getRecomendadosPorProvincia = async (provinciaOrigen, ciudadDestino, usu
 exports.getRecomendadosGuardados = async (usuarioId, rutaId) => {
   try {
     const recomendaciones = await LugaresRecomendados.find({
-      usuario: usuarioId,
-      ruta: rutaId
+      usuario: validarObjectId(usuarioId, 'usuarioId'),
+      ruta: validarObjectId(rutaId, 'rutaId')
     })
       .populate('lugarTuristico')
       .populate('ruta')
@@ -308,8 +324,8 @@ exports.getRecomendadosGuardados = async (usuarioId, rutaId) => {
 exports.getRecomendadosPorProvinciaYDestino = async (provinciaOrigen, ciudadDestino) => {
   try {
     const recomendaciones = await LugaresRecomendados.find({
-      provinciaOrigen: provinciaOrigen,
-      ciudadDestino: ciudadDestino
+      provinciaOrigen: validarTextoFiltro(provinciaOrigen, 'provinciaOrigen'),
+      ciudadDestino: validarTextoFiltro(ciudadDestino, 'ciudadDestino')
     })
       .populate('lugarTuristico')
       .populate('ruta')

@@ -13,8 +13,8 @@ async function solicitar(peticion, respaldo) {
   }
 }
 
-export const crearOrdenPago = (holdIds) =>
-  solicitar(() => api.post('/pagos/crear-orden', { holdIds }), 'No se pudo iniciar el pago');
+export const crearOrdenPago = (holdIds, seatNumbers) =>
+  solicitar(() => api.post('/pagos/crear-orden', { holdIds, seatNumbers }), 'No se pudo iniciar el pago');
 
 export const capturarPago = (orderId) =>
   solicitar(() => api.post('/pagos/capturar-orden', { orderId }), 'No se pudo confirmar el pago');

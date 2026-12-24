@@ -7,10 +7,10 @@ const UserService = require('../services/userService');
 
 exports.getAll = async (req, res) => {
   try {
-    const { page, limit, search, estado } = req.query;
+    const { page, limit, search, estado, role } = req.query;
     // Retrocompatible: sin page/limit devuelve un array; con ellos, { data, pagination }.
     // `estado` es opcional: sin él se listan todas las cuentas (activas, bloqueadas y de baja).
-    const result = await UserService.getAll({ page, limit, search, estado });
+    const result = await UserService.getAll({ page, limit, search, estado, role });
     res.json(result);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -35,7 +35,26 @@ exports.create = async (req, res) => {
     res.status(201).json(user);
   } catch (err) {
     if (err?.code === 11000) {
-      return res.status(409).json({ error: 'La cédula o pasaporte ya está registrada' });
+      const field = Object.keys(err.keyPattern || {})[0]
+        || err.message?.match(/index:\s+([A-Za-z0-9_]+)_1/)?.[1]?.replace(/_1$/, '');
+
+      if (field === 'cedula' && !req.body?.cedula) {
+        return res.status(500).json({
+          error: 'La base de datos tiene desactualizado el índice de cédula y está bloqueando pasaportes nuevos. Ejecuta `npm run migrate:user-cedula-index -- --apply` para corregirlo.'
+        });
+      }
+
+      const messages = {
+        cedula: 'Ya existe una cuenta con esa cédula.',
+        pasaporte: 'Ya existe una cuenta con ese pasaporte.',
+        email: 'Ya existe una cuenta con ese correo electrónico.'
+      };
+      return res.status(409).json({
+        error: messages[field] || 'Ya existe una cuenta con uno de los datos únicos proporcionados.'
+      });
+    }
+    if (err?.statusCode) {
+      return res.status(err.statusCode).json({ error: err.message });
     }
     if (err.message?.toLowerCase().includes('cédula') || err.message?.toLowerCase().includes('cedula') ||
         err.message?.toLowerCase().includes('pasaporte') || err.message?.toLowerCase().includes('teléfono')) {

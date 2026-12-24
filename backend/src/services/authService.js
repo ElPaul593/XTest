@@ -1,6 +1,7 @@
 const bcrypt = require('bcrypt');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 const User = require('../models/userModel');
 // `crypto` ya se importa arriba: ambas ramas lo añadieron por su cuenta y el
 // merge dejó la línea duplicada.
@@ -118,7 +119,9 @@ exports.createUserAccount = async ({ cedula, pasaporte, email, nombre, apellido,
   const preferenciasLimpias = normalizePreferencias(preferencias);
 
   const normalizedRole = String(role || 'USER').toUpperCase();
-  const assignedRole = ['ADMIN', 'AGENTE', 'USER'].includes(normalizedRole) ? normalizedRole : 'USER';
+  // VERIFICADOR se añadió aquí: sin él, crear un verificador desde el panel
+  // dejaba la cuenta como USER.
+  const assignedRole = ['ADMIN', 'AGENTE', 'VERIFICADOR', 'USER'].includes(normalizedRole) ? normalizedRole : 'USER';
   const paisSeleccionado = paisOrigen ? String(paisOrigen).trim() : '';
   const pasaporteLimpio = pasaporte ? String(pasaporte).trim() : '';
 
@@ -719,13 +722,24 @@ exports.requestRecovery = async ({ cedula, pasaporte, email, purpose = 'account'
     expiresAt: new Date(Date.now() + RECOVERY_TTL_MS)
   });
 
-  await RecoveryEmailService.sendCode(user.email, code);
+  try {
+    await RecoveryEmailService.sendCode(user.email, code);
+  } catch (error) {
+    recovery.usedAt = new Date();
+    await recovery.save();
+    throw error;
+  }
+
   return { message: GENERIC_RECOVERY_MESSAGE, recoveryId: recovery._id.toString() };
 };
 
 exports.confirmRecovery = async ({ recoveryId, code, password }) => {
+  if (typeof recoveryId !== 'string' || !/^[a-f\d]{24}$/i.test(recoveryId)) {
+    throw new AppError('Código inválido o expirado', 400);
+  }
+
   const recovery = await AccountRecovery.findOne({
-    _id: recoveryId,
+    _id: new mongoose.Types.ObjectId(recoveryId),
     usedAt: { $exists: false },
     expiresAt: { $gt: new Date() }
   });

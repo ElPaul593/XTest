@@ -683,3 +683,28 @@ a:hover {
     background: rgba(21, 21, 21, 0.97);
   }
 }
+
+/* Botón de Google: aviso mientras carga y bloque en el registro */
+.google-signin__cargando {
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 13px;
+  padding: 10px 0;
+}
+
+.register-google {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin-bottom: var(--spacing-lg, 16px);
+}
+
+.register-google .google-signin {
+  width: 100%;
+}
+
+.register-google__nota {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}

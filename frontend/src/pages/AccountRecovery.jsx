@@ -45,7 +45,12 @@ export default function AccountRecovery({ purpose = 'account' }) {
       setMessage(response.data.message);
       if (response.data.recoveryId) setStep(2);
     } catch (err) {
-      setError(err?.response?.data?.error || 'No se pudo procesar la solicitud.');
+      setError(
+        err?.response?.data?.message ||
+        err?.response?.data?.error ||
+        err?.message ||
+        'No se pudo procesar la solicitud.'
+      );
     } finally {
       setEnviando(false);
     }

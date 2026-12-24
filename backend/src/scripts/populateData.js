@@ -88,5 +88,5 @@ const main = async () => {
 };
 
 // Ejecutar
-main();
+void main();
 

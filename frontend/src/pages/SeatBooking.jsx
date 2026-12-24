@@ -3,7 +3,10 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { getCurrentUser } from '../services/users';
 import { getRutas } from '../services/rutas';
 import BusSeatSelector from '../components/BusSeatSelector';
+import TripSidePanel from '../components/TripSidePanel';
 import { capturarPago } from '../services/pagos';
+import { reenviarBoletoCorreo } from '../services/boletos';
+import { getFechaHoyEcuador, getFutureDepartures } from '../utils/bookingDates';
 import './SeatBooking.css';
 import { AlertPopup } from '../components/Popup';
 import Icon from '../components/Icon';
@@ -14,6 +17,7 @@ const SeatBooking = () => {
     const [searchParams] = useSearchParams();
     const rutaInicial = searchParams.get('ruta') || '';
     const fechaInicial = searchParams.get('fecha') || '';
+    const horaInicial = searchParams.get('hora') || '';
     const vieneDeCompra = Boolean(rutaInicial && fechaInicial);
     // Al volver de PayPal llegan la orden y cómo terminó
     const ordenPayPal = searchParams.get('orden');
@@ -27,7 +31,9 @@ const SeatBooking = () => {
     const [rutas, setRutas] = useState([]);
     const [selectedRuta, setSelectedRuta] = useState(rutaInicial);
     const [selectedFecha, setSelectedFecha] = useState(fechaInicial);
+    const [selectedHora, setSelectedHora] = useState(horaInicial);
     const [loading, setLoading] = useState(false);
+    const [ahora, setAhora] = useState(() => new Date());
     const [error, setError] = useState(null);
     const [showSelector, setShowSelector] = useState(vieneDeCompra);
     const [popupMessage, setPopupMessage] = useState(null);
@@ -39,9 +45,14 @@ const SeatBooking = () => {
             navigate('/login');
             return;
         }
-        loadRutas();
-        loadUser();
+        void loadRutas();
+        void loadUser();
     }, [token, navigate]);
+
+    useEffect(() => {
+        const timer = setInterval(() => setAhora(new Date()), 15000);
+        return () => clearInterval(timer);
+    }, []);
 
     const loadUser = async () => {
         try {
@@ -70,14 +81,46 @@ const SeatBooking = () => {
         if (!ordenPayPal || estadoPayPal !== 'aprobada') return;
         capturarPago(ordenPayPal)
             .then((pago) => setResultadoPago({
-                estado: pago.enRevision ? 'revision' : 'pagado',
-                asientos: pago.asientos,
-                total: pago.cobro?.valor
+                    estado: pago.enRevision ? 'revision' : 'pagado',
+                    asientos: pago.asientos,
+                    total: pago.cobro?.valor,
+                    reservaId: pago.reservaId,
+                    boletoCorreoEnviado: pago.boletoCorreo?.enviado,
+                    reenviandoCorreo: false,
+                    correoReenvioFallido: false
             }))
             .catch((err) => setResultadoPago({ estado: 'error', mensaje: err.message }));
     }, [ordenPayPal, estadoPayPal]);
 
-    const today = new Date().toISOString().split('T')[0];
+    const handleReenviarBoleto = async () => {
+        if (!resultadoPago?.reservaId || resultadoPago.reenviandoCorreo) return;
+        setResultadoPago((actual) => ({ ...actual, reenviandoCorreo: true }));
+        try {
+            const response = await reenviarBoletoCorreo(resultadoPago.reservaId);
+            setResultadoPago((actual) => ({
+                ...actual,
+                reenviandoCorreo: false,
+                boletoCorreoEnviado: response.data?.ok === true,
+                correoReenvioFallido: response.data?.ok !== true
+            }));
+        } catch {
+            setResultadoPago((actual) => ({
+                ...actual,
+                reenviandoCorreo: false,
+                correoReenvioFallido: true
+            }));
+        }
+    };
+
+    const today = getFechaHoyEcuador(ahora);
+    const rutasDisponibles = rutas.filter((ruta) =>
+        getFutureDepartures(ruta.salidas, selectedFecha, ahora).length > 0
+    );
+    const rutaSeleccionada = rutas.find((ruta) => (ruta._id || ruta.id) === selectedRuta);
+    const salidasSeleccionadas = getFutureDepartures(rutaSeleccionada?.salidas, selectedFecha, ahora);
+    const salidaSeleccionada = selectedHora
+        ? salidasSeleccionadas.find((salida) => salida.horaSalida === selectedHora)
+        : salidasSeleccionadas[0];
 
     const handleReservarClick = () => {
         if (!selectedRuta || !selectedFecha) {
@@ -113,13 +156,19 @@ const SeatBooking = () => {
             });
             return;
         }
+        const salidasVigentes = getFutureDepartures(rutaSeleccionada?.salidas, selectedFecha, new Date());
+        const salidaVigente = selectedHora
+            ? salidasVigentes.find((salida) => salida.horaSalida === selectedHora)
+            : salidasVigentes[0];
+        if (!salidaVigente) {
+            setPopupMessage({
+                title: 'Salida no disponible',
+                message: 'Selecciona una ruta y una salida futura activa para la fecha elegida.',
+                variant: 'warning'
+            });
+            return;
+        }
         setShowSelector(true);
-    };
-
-    const handleReservationComplete = (result) => {
-        console.log('Reserva completada:', result);
-        setShowSelector(false);
-        navigate('/dashboard');
     };
 
     if (!token) return null;
@@ -127,7 +176,16 @@ const SeatBooking = () => {
     if (resultadoPago) {
         const mensajes = {
             procesando: ['Confirmando tu pago...', 'No cierres esta ventana.'],
-            pagado: ['¡Pago confirmado!', `Asientos ${resultadoPago.asientos?.join(', ')} · Total $${resultadoPago.total}`],
+            pagado: [
+                '¡Pago confirmado!',
+                `Asientos ${resultadoPago.asientos?.join(', ')} · Total $${resultadoPago.total}. ${
+                    resultadoPago.boletoCorreoEnviado
+                        ? 'El boleto fue enviado al correo asociado a tu cuenta.'
+                        : resultadoPago.correoReenvioFallido
+                            ? 'No se pudo reenviar el boleto. Inténtalo nuevamente más tarde.'
+                            : 'No pudimos enviar el boleto por correo. Puedes intentar reenviarlo.'
+                }`
+            ],
             revision: ['Tu pago está en revisión', 'Un administrador lo revisará; tus asientos siguen apartados.'],
             cancelado: ['Pago cancelado', 'No se realizó ningún cobro.'],
             error: ['No pudimos confirmar el pago', resultadoPago.mensaje]
@@ -149,6 +207,19 @@ const SeatBooking = () => {
                 </div>
                 {resultadoPago.estado !== 'procesando' && (
                     <div className="action-section">
+                        {resultadoPago.estado === 'pagado' && (
+                            <button
+                                className="btn btn-primary"
+                                onClick={handleReenviarBoleto}
+                                disabled={resultadoPago.reenviandoCorreo || !resultadoPago.reservaId}
+                            >
+                                {resultadoPago.reenviandoCorreo
+                                    ? 'Enviando boleto...'
+                                    : resultadoPago.boletoCorreoEnviado
+                                        ? 'Reenviar boleto por correo'
+                                        : 'Intentar envío del boleto'}
+                            </button>
+                        )}
                         <Link className="btn btn-primary" to="/dashboard">Ver mis reservas</Link>
                         <Link className="btn btn-secondary" to="/boletos">Comprar otro boleto</Link>
                     </div>
@@ -165,7 +236,7 @@ const SeatBooking = () => {
             </div>
 
             <div className="booking-container">
-                {!showSelector ? (
+                {!showSelector || (!loading && !salidaSeleccionada) ? (
                     <>
                         <div className="booking-form">
                             <div className="form-group">
@@ -173,11 +244,14 @@ const SeatBooking = () => {
                                 <select
                                     id="ruta"
                                     value={selectedRuta}
-                                    onChange={(e) => setSelectedRuta(e.target.value)}
+                                    onChange={(e) => {
+                                        setSelectedRuta(e.target.value);
+                                        setSelectedHora('');
+                                    }}
                                     disabled={loading}
                                 >
                                     <option value="">-- Selecciona una ruta --</option>
-                                    {rutas.map((ruta) => (
+                                    {rutasDisponibles.map((ruta) => (
                                         <option key={ruta._id || ruta.id} value={ruta._id || ruta.id}>
                                             {ruta.from} → {ruta.to} (${ruta.price})
                                         </option>
@@ -191,19 +265,41 @@ const SeatBooking = () => {
                                     type="date"
                                     id="fecha"
                                     value={selectedFecha}
-                                    onChange={(e) => setSelectedFecha(e.target.value)}
+                                    onChange={(e) => {
+                                        setSelectedFecha(e.target.value);
+                                        setSelectedHora('');
+                                    }}
                                     min={today}
                                 />
                             </div>
+                            {rutaSeleccionada && salidasSeleccionadas.length > 1 && (
+                                <div className="form-group">
+                                    <label htmlFor="horaSalida">Salida:</label>
+                                    <select
+                                        id="horaSalida"
+                                        value={salidaSeleccionada?.horaSalida || ''}
+                                        onChange={(e) => setSelectedHora(e.target.value)}
+                                    >
+                                        {salidasSeleccionadas.map((salida) => (
+                                            <option key={salida.horaSalida} value={salida.horaSalida}>{salida.horaSalida}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                            )}
                         </div>
 
                         {error && <div className="error-banner">{error}</div>}
+                        {!loading && selectedRuta && selectedFecha && !salidaSeleccionada && (
+                            <div className="error-banner" role="status">
+                                No hay una salida activa y futura para esta ruta en la fecha seleccionada.
+                            </div>
+                        )}
 
                         <div className="action-section">
                             <button
                                 className="btn-reservar-ahora"
                                 onClick={handleReservarClick}
-                                disabled={!selectedRuta || !selectedFecha || loading}
+                                disabled={!selectedRuta || !selectedFecha || !salidaSeleccionada || loading}
                             >
                                 <Icon name="ticket" size={18} /> Reservar Ahora
                             </button>
@@ -220,15 +316,22 @@ const SeatBooking = () => {
                             </div>
                         )}
                     </>
-                ) : (
-                    <div className="selector-modal">
+                ) : !loading && salidaSeleccionada ? (
+                    <div className="selector-modal seat-booking-layout">
                         <BusSeatSelector
                             rutaId={selectedRuta}
                             fecha={selectedFecha}
                             onClose={() => (vieneDeCompra ? navigate('/boletos') : setShowSelector(false))}
-                            onReservationComplete={handleReservationComplete}
-                            modoPago
                         />
+                        <TripSidePanel
+                            rutaId={selectedRuta}
+                            fecha={selectedFecha}
+                            hora={salidaSeleccionada.horaSalida}
+                        />
+                    </div>
+                ) : (
+                    <div className="error-banner" role="status">
+                        {loading ? 'Cargando rutas...' : 'La salida solicitada ya no está disponible. Elige otra fecha o ruta.'}
                     </div>
                 )}
             </div>

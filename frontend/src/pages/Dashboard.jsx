@@ -1,12 +1,43 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getUserReservations, cancelReserva, createMultiSeatReserva } from '../services/reservas';
+import { getUserReservations, cancelReserva } from '../services/reservas';
+import { reenviarBoletoCorreo } from '../services/boletos';
 import { getRutas } from '../services/rutas';
 import BusSeatSelector from '../components/BusSeatSelector';
 import BoletoQR from '../components/BoletoQR';
 import Popup, { AlertPopup, ConfirmPopup } from '../components/Popup';
 import useFeedback from '../hooks/useFeedback';
 import Icon from '../components/Icon';
+
+function getTodayInEcuador() {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Guayaquil',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+function getUpcomingDepartures(route, today) {
+  return Array.isArray(route?.salidas)
+    ? route.salidas.filter((departure) => (
+      departure?.activo !== false
+      && /^\d{4}-\d{2}-\d{2}$/.test(departure.fecha || '')
+      && departure.fecha >= today
+      && departure.horaSalida
+    ))
+    : [];
+}
+
+function normalizeSearchText(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('es')
+    .trim();
+}
 
 /**
  * Dashboard del USUARIO: "Mis Reservas".
@@ -22,27 +53,30 @@ export default function Dashboard() {
   const [resError, setResError] = useState(null);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [fechaDesde, setFechaDesde] = useState('');
+  const [fechaHasta, setFechaHasta] = useState('');
 
   const [showQuickReserve, setShowQuickReserve] = useState(false);
   const [rutas, setRutas] = useState([]);
+  const [rutaBusqueda, setRutaBusqueda] = useState('');
   const [selectedRuta, setSelectedRuta] = useState('');
   const [selectedFecha, setSelectedFecha] = useState('');
   const [showSeatSelector, setShowSeatSelector] = useState(false);
-  const [isQuickReservation, setIsQuickReservation] = useState(false);
-  const [changingSeatFor, setChangingSeatFor] = useState(null);
   const [qrReserva, setQrReserva] = useState(null);
+  const [reenviandoBoletoId, setReenviandoBoletoId] = useState(null);
 
   // Cancelación de reserva pendiente de confirmar: { reserva, enCurso, error }
   const [cancelacion, setCancelacion] = useState(null);
 
   const { aviso, mostrarExito, mostrarError, cerrarAviso } = useFeedback();
 
-  const today = new Date().toISOString().split('T')[0];
+  const today = getTodayInEcuador();
 
   const loadReservas = useCallback(async () => {
     try {
       setResLoading(true);
-      const response = await getUserReservations(page);
+      setResError(null);
+      const response = await getUserReservations(page, 10, { fechaDesde, fechaHasta });
       setReservas(response.data || []);
       setTotalPages(response.pagination?.totalPages || 1);
     } catch (err) {
@@ -51,7 +85,7 @@ export default function Dashboard() {
     } finally {
       setResLoading(false);
     }
-  }, [page]);
+  }, [page, fechaDesde, fechaHasta]);
 
   const loadRutasData = useCallback(async () => {
     try {
@@ -93,154 +127,61 @@ export default function Dashboard() {
     }
   };
 
+  const handleReenviarBoletoReserva = async (reserva) => {
+    const reservaId = reserva._id || reserva.id;
+    if (!reservaId || reenviandoBoletoId) return;
+
+    setReenviandoBoletoId(String(reservaId));
+    try {
+      const response = await reenviarBoletoCorreo(reservaId);
+      if (response.data?.ok) {
+        mostrarExito('El boleto fue enviado al correo asociado a tu cuenta.', 'Boleto enviado');
+      } else {
+        mostrarError('No se pudo enviar el boleto. Inténtalo nuevamente más tarde.', 'Error de envío');
+      }
+    } catch {
+      mostrarError('No se pudo enviar el boleto. Inténtalo nuevamente más tarde.', 'Error de envío');
+    } finally {
+      setReenviandoBoletoId(null);
+    }
+  };
+
   const handleStartSeatSelection = () => {
-    if (!selectedRuta || !selectedFecha) {
+    const salidaSeleccionada = salidasDisponibles.some((salida) => salida.fecha === selectedFecha);
+    if (!selectedRuta || !salidaSeleccionada) {
       mostrarError('Selecciona una ruta y una fecha antes de continuar.', 'Faltan datos');
       return;
     }
-    setIsQuickReservation(true);
     setShowSeatSelector(true);
   };
 
+  const rutasConSalidasDisponibles = rutas.filter(
+    (ruta) => getUpcomingDepartures(ruta, today).length > 0
+  );
+
+  const rutasSugeridas = rutaBusqueda.trim()
+    ? rutasConSalidasDisponibles.filter((ruta) => {
+      const busqueda = normalizeSearchText(rutaBusqueda);
+      return normalizeSearchText(`${ruta.from} ${ruta.to}`).includes(busqueda);
+    }).slice(0, 6)
+    : [];
+
   const salidasDisponibles = (() => {
     const ruta = rutas.find((item) => String(item._id || item.id) === String(selectedRuta));
-    return Array.isArray(ruta?.salidas)
-      ? ruta.salidas.filter((salida) => salida.activo !== false && salida.fecha && salida.horaSalida)
-      : [];
+    return getUpcomingDepartures(ruta, today);
   })();
 
   const seleccionarRutaRapida = (rutaId) => {
     setSelectedRuta(rutaId);
+    setRutaBusqueda('');
     const ruta = rutas.find((item) => String(item._id || item.id) === String(rutaId));
-    const salidas = Array.isArray(ruta?.salidas)
-      ? ruta.salidas.filter((salida) => salida.activo !== false && salida.fecha && salida.horaSalida)
-      : [];
+    const salidas = getUpcomingDepartures(ruta, today);
     setSelectedFecha(salidas[0]?.fecha || '');
-  };
-
-  const handleChangeSeat = (reserva) => {
-    const rutaIdValue = reserva.ruta?._id || reserva.ruta?.id || reserva.ruta || '';
-    const rutaIdString = typeof rutaIdValue === 'object' && rutaIdValue !== null
-      ? (rutaIdValue._id || rutaIdValue.id || String(rutaIdValue))
-      : String(rutaIdValue);
-
-    setChangingSeatFor({
-      reservaId: reserva._id || reserva.id,
-      rutaId: rutaIdString,
-      fecha: reserva.fecha || today,
-      currentSeat: reserva.seatNumber
-    });
-    setIsQuickReservation(false);
-    setShowSeatSelector(true);
   };
 
   const closeSeatModals = () => {
     setShowSeatSelector(false);
     setShowQuickReserve(false);
-    setChangingSeatFor(null);
-    setIsQuickReservation(false);
-  };
-
-  const handleReservationComplete = async (result) => {
-    try {
-      if (changingSeatFor) {
-        /**
-         * Cambio de asiento: PRIMERO se crea la nueva reserva y solo después se
-         * cancela la anterior.
-         *
-         * El orden importa, y antes estaba al revés: se llamaba a
-         * `cancelReserva` de forma incondicional, incluso antes de comprobar
-         * `result.ok`. Eso abría tres formas de que el usuario se quedara sin
-         * nada:
-         *
-         *   1. Si cerraba el selector de asientos sin elegir (`result.ok` falso),
-         *      su reserva original ya había desaparecido y no se creaba ninguna
-         *      nueva, sin mostrar ningún aviso.
-         *   2. Si `createMultiSeatReserva` fallaba (asiento tomado entre medias,
-         *      red caída, validación), la original ya estaba cancelada: pérdida
-         *      total.
-         *   3. Si la API devolvía `ok` pero sin asientos, se cancelaba y se
-         *      informaba de un cambio que no había ocurrido.
-         *
-         * Con el orden invertido, el peor caso es quedarse con una reserva
-         * duplicada —recuperable, y además se avisa— en lugar de con ninguna.
-         */
-        const asientos = result.asientos || (result.asiento ? [result.asiento] : []);
-
-        if (!result.ok || asientos.length === 0) {
-          // No se eligió asiento: la reserva original se queda intacta.
-          mostrarError(
-            'No se seleccionó ningún asiento nuevo, así que tu reserva actual no se ha modificado.',
-            'Cambio cancelado'
-          );
-          return;
-        }
-
-        if (!changingSeatFor.rutaId) {
-          mostrarError(
-            'No se pudo identificar la ruta de la reserva, así que no se ha modificado nada.',
-            'Cambio cancelado'
-          );
-          return;
-        }
-
-        // Paso 1: crear la nueva. Si esto falla, el `catch` informa y la
-        // original sigue siendo válida.
-        await createMultiSeatReserva({
-          ruta: changingSeatFor.rutaId,
-          asientos,
-          fecha: result.fecha || changingSeatFor.fecha,
-          pricing: result.precio,
-          tipo: 'NORMAL'
-        });
-
-        // Paso 2: liberar la anterior. Si esto falla, el cambio ya surtió efecto
-        // pero queda la reserva antigua: se avisa para que la cancele a mano, en
-        // lugar de dar por bueno un estado que no es el esperado.
-        try {
-          await cancelReserva(changingSeatFor.reservaId);
-          mostrarExito(
-            asientos.length > 1
-              ? `Se han cambiado ${asientos.length} asientos: ${asientos.join(', ')}.`
-              : `Tu nuevo asiento es el ${asientos[0]}.`,
-            'Asiento cambiado'
-          );
-        } catch (errCancelar) {
-          console.error('Error cancelando la reserva anterior:', errCancelar);
-          mostrarError(
-            `Tu nuevo asiento (${asientos.join(', ')}) quedó reservado, pero no se pudo cancelar la reserva anterior. Cancélala manualmente desde esta misma pantalla para no quedarte con dos.`,
-            'Cambio incompleto'
-          );
-        }
-      } else if (result.ok && selectedRuta) {
-        const asientos = result.asientos || (result.asiento ? [result.asiento] : []);
-        if (asientos.length > 0) {
-          await createMultiSeatReserva({
-            ruta: selectedRuta,
-            asientos,
-            fecha: result.fecha || selectedFecha,
-            pricing: result.precio,
-            tipo: isQuickReservation ? 'RAPIDA' : 'NORMAL'
-          });
-          const total =
-            result.precio?.totalPagar?.toLocaleString() ||
-            result.precio?.total?.toLocaleString() ||
-            '0';
-          mostrarExito(
-            `Asientos reservados: ${asientos.join(', ')}. Total: $${total}.`,
-            'Reserva completada'
-          );
-        } else {
-          mostrarExito('Tu reserva se ha registrado correctamente.', 'Reserva completada');
-        }
-      }
-    } catch (err) {
-      console.error('Error en reserva:', err);
-      mostrarError(err, 'No se pudo guardar la reserva');
-    } finally {
-      closeSeatModals();
-      loadReservas();
-    }
   };
 
   if (!token) return null;
@@ -277,6 +218,40 @@ export default function Dashboard() {
           subtitle="Elige la ruta y el día del viaje."
           icon="bus"
         >
+          <div className="field qr-route-search">
+            <label htmlFor="qr-buscar-ruta">Buscar ruta por ciudad</label>
+            <input
+              id="qr-buscar-ruta"
+              className="input"
+              type="search"
+              value={rutaBusqueda}
+              onChange={(event) => setRutaBusqueda(event.target.value)}
+              placeholder="Escribe una ciudad, por ejemplo Ambato"
+              autoComplete="off"
+              aria-controls="qr-rutas-sugeridas"
+            />
+            {rutaBusqueda.trim() && (
+              <div id="qr-rutas-sugeridas" className="qr-route-suggestions">
+                {rutasSugeridas.length > 0 ? rutasSugeridas.map((ruta) => {
+                  const rutaId = String(ruta._id || ruta.id);
+                  return (
+                    <button
+                      key={rutaId}
+                      type="button"
+                      className="qr-route-suggestion"
+                      aria-label={`Seleccionar ruta ${ruta.from} a ${ruta.to}`}
+                      onClick={() => seleccionarRutaRapida(rutaId)}
+                    >
+                      <span>{ruta.from} → {ruta.to}</span>
+                      <small>${ruta.price}</small>
+                    </button>
+                  );
+                }) : (
+                  <p className="qr-route-no-results">No hay rutas futuras que coincidan.</p>
+                )}
+              </div>
+            )}
+          </div>
           <div className="field">
             <label htmlFor="qr-ruta">Ruta</label>
             <select
@@ -286,7 +261,7 @@ export default function Dashboard() {
               onChange={e => seleccionarRutaRapida(e.target.value)}
             >
               <option value="">— Elige una ruta —</option>
-              {rutas.map(r => (
+              {rutasConSalidasDisponibles.map(r => (
                 <option key={r._id || r.id} value={r._id || r.id}>
                   {r.from} → {r.to} (${r.price})
                 </option>
@@ -316,7 +291,7 @@ export default function Dashboard() {
               ))}
             </select>
             {selectedRuta && salidasDisponibles.length === 0 && (
-              <small>Esta ruta todavía no tiene salidas programadas.</small>
+              <small>Esta ruta no tiene salidas futuras disponibles.</small>
             )}
           </div>
           <div className="popup-footer">
@@ -340,11 +315,9 @@ export default function Dashboard() {
           <div className="modal-overlay" style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2000, padding: '20px' }}>
             <div style={{ maxWidth: '760px', width: '100%', maxHeight: '90vh', overflow: 'auto', borderRadius: '28px' }}>
               <BusSeatSelector
-                rutaId={changingSeatFor?.rutaId ? String(changingSeatFor.rutaId) : (selectedRuta ? String(selectedRuta) : '')}
-                fecha={changingSeatFor?.fecha || selectedFecha}
+                rutaId={selectedRuta ? String(selectedRuta) : ''}
+                fecha={selectedFecha}
                 onClose={closeSeatModals}
-                onReservationComplete={handleReservationComplete}
-                modoPago={!changingSeatFor}
               />
             </div>
           </div>
@@ -353,13 +326,57 @@ export default function Dashboard() {
         {qrReserva && <BoletoQR reserva={qrReserva} onClose={() => setQrReserva(null)} />}
 
         <div className="dashboard-section">
+          <div className="reservas-date-filter" aria-label="Filtrar reservas por fecha de viaje">
+            <span className="reservas-date-filter-title">Filtrar por fecha de viaje</span>
+            <label>
+              <span>Desde</span>
+              <input
+                type="date"
+                value={fechaDesde}
+                max={fechaHasta || undefined}
+                onChange={(event) => {
+                  setFechaDesde(event.target.value);
+                  setPage(1);
+                }}
+              />
+            </label>
+            <label>
+              <span>Hasta</span>
+              <input
+                type="date"
+                value={fechaHasta}
+                min={fechaDesde || undefined}
+                onChange={(event) => {
+                  setFechaHasta(event.target.value);
+                  setPage(1);
+                }}
+              />
+            </label>
+            {(fechaDesde || fechaHasta) && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  setFechaDesde('');
+                  setFechaHasta('');
+                  setPage(1);
+                }}
+              >
+                Mostrar todas
+              </button>
+            )}
+          </div>
           {resLoading ? (
             <div className="loading-spinner"></div>
           ) : resError ? (
             <p className="error-message">{resError}</p>
           ) : reservasActivas.length === 0 ? (
             <div className="empty-state">
-              <p>No tienes reservas activas. ¡Haz una reserva rápida arriba!</p>
+              <p>
+                {fechaDesde || fechaHasta
+                  ? 'No hay reservas para las fechas de viaje seleccionadas.'
+                  : 'No tienes reservas activas. ¡Haz una reserva rápida arriba!'}
+              </p>
             </div>
           ) : (
             <div className="reservas-grid">
@@ -380,7 +397,7 @@ export default function Dashboard() {
                       <span className="label">Asiento(s):</span>
                       <span className="value">
                         {Array.isArray(reserva.seatNumbers) && reserva.seatNumbers.length > 0
-                          ? reserva.seatNumbers.join(', ')
+                          ? [...new Set(reserva.seatNumbers)].join(', ')
                           : `#${reserva.seatNumber}`}
                       </span>
                     </div>
@@ -418,11 +435,14 @@ export default function Dashboard() {
                     </button>
                     <button
                       type="button"
-                      className="btn btn-secondary btn-sm change-seat-btn"
-                      onClick={() => handleChangeSeat(reserva)}
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => handleReenviarBoletoReserva(reserva)}
+                      disabled={reenviandoBoletoId === String(reserva._id || reserva.id)}
                       style={{ marginTop: '10px' }}
                     >
-                      <Icon name="refresh" size={16} /> Cambiar Asiento
+                      {reenviandoBoletoId === String(reserva._id || reserva.id)
+                        ? 'Enviando boleto...'
+                        : 'Reenviar boleto por correo'}
                     </button>
                     <button
                       className="btn btn-danger"

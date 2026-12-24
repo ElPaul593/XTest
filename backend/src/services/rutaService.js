@@ -16,8 +16,18 @@ const { getCiudadesRegistradas, normalizarCiudadRegistrada } = require('../utils
  */
 
 exports.getAll = async () => {
-  return RutaRepo.findAll();
+  const rutas = await RutaRepo.findAll();
+  // Los nombres de los terminales salen del catálogo: no cuestan ninguna
+  // llamada a Google y permiten mostrar "Sale de Quitumbe" en el listado.
+  return Array.isArray(rutas) ? rutas.map((ruta) => MapsService.conTerminales(ruta)) : rutas;
 };
+
+/** Precio en USD con centavos: 5.26 se guarda como 5.26, no se redondea a 5.5. */
+function normalizarPrecio(payload) {
+  if (payload.price === undefined || payload.price === null || payload.price === '') return;
+  const valor = Number(payload.price);
+  if (Number.isFinite(valor)) payload.price = Math.round(valor * 100) / 100;
+}
 
 exports.getCiudadesRegistradas = () => getCiudadesRegistradas();
 
@@ -57,9 +67,11 @@ exports.remove = async (id) => {
 
 exports.create = async (data) => {
   const payload = { ...data };
+  payload.seats = 40;
   const endpoints = await validateRouteEndpoints(payload);
   payload.from = endpoints.from;
   payload.to = endpoints.to;
+  normalizarPrecio(payload);
   payload.duration = `${Number(payload.duration)} horas`;
   if (!payload.name && payload.from && payload.to) {
     payload.name = `${payload.from} - ${payload.to}`;
@@ -70,12 +82,14 @@ exports.create = async (data) => {
 
 exports.update = async (id, data) => {
   const payload = { ...data };
+  payload.seats = 40;
   const endpoints = await validateRouteEndpoints(payload, id);
   payload.from = endpoints.from;
   payload.to = endpoints.to;
   if (payload.from && payload.to) {
     payload.name = `${payload.from} - ${payload.to}`;
   }
+  normalizarPrecio(payload);
   if (payload.duration !== undefined) {
     payload.duration = `${Number(payload.duration)} horas`;
   }

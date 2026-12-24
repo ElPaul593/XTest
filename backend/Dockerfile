@@ -5,7 +5,8 @@
 FROM node:20-slim AS deps
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev --ignore-scripts \
+    && npm rebuild bcrypt --ignore-scripts=false
 
 # 2) Imagen final
 FROM node:20-slim
@@ -15,7 +16,7 @@ ENV NODE_ENV=production
 ENV PORT=5000
 
 COPY --from=deps /app/node_modules ./node_modules
-COPY . .
+COPY src ./src
 
 # Ejecutar como usuario sin privilegios
 USER node

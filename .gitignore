@@ -16,6 +16,7 @@ build/
 **/coverage/
 .vite/
 **/.vite/
+**/coverage/
 
 # Logs
 *.log

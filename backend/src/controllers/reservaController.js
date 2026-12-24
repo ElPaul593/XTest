@@ -18,8 +18,8 @@ exports.getAll = asyncHandler(async (req, res) => {
   const { page, limit, status, userId, from, to } = req.query;
 
   const options = {
-    page: parseInt(page) || 1,
-    limit: parseInt(limit) || 10,
+    page: Number.parseInt(page) || 1,
+    limit: Number.parseInt(limit) || 10,
     status,
     userId,
     from,

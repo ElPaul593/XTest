@@ -84,7 +84,7 @@ const authSchemas = {
   }).or('cedula', 'pasaporte'),
 
   recoveryConfirm: Joi.object({
-    recoveryId: Joi.string().required(),
+    recoveryId: Joi.string().hex().length(24).required(),
     code: Joi.string().length(6).pattern(/^\d+$/).required(),
     password: Joi.string().min(6).required()
   })
@@ -104,7 +104,7 @@ const userSchemas = {
     paisOrigen: Joi.string().optional().min(2).max(50),
     provincia: Joi.string().optional().max(50),
     password: Joi.string().required().min(6),
-    role: Joi.string().valid('ADMIN', 'USER', 'AGENTE').optional(),
+    role: Joi.string().valid('ADMIN', 'USER', 'AGENTE', 'VERIFICADOR').optional(),
     assignedRutas: Joi.array().items(Joi.string()).optional()
   }).or('cedula', 'pasaporte'),
 
@@ -118,7 +118,7 @@ const userSchemas = {
     password: Joi.string().min(6).allow('').optional(),
     currentPassword: Joi.string().allow('').optional(),
     passwordConfirmation: Joi.string().allow('').optional(),
-    role: Joi.string().valid('ADMIN', 'USER', 'AGENTE').optional(),
+    role: Joi.string().valid('ADMIN', 'USER', 'AGENTE', 'VERIFICADOR').optional(),
     assignedRutas: Joi.array().items(Joi.string()).optional()
   }),
 
@@ -177,9 +177,37 @@ const reservaSchemas = {
     page: Joi.number().integer().min(1).optional().default(1),
     limit: Joi.number().integer().min(1).max(100).optional().default(10),
     status: Joi.string().valid('reserved', 'cancelled').optional(),
-    userId: Joi.string().optional(),
+    userId: Joi.string().hex().length(24).optional(),
     from: Joi.date().optional(),
     to: Joi.date().optional()
+  }),
+
+  mine: Joi.object({
+    page: Joi.number().integer().min(1).optional().default(1),
+    limit: Joi.number().integer().min(1).max(100).optional().default(10),
+    fechaDesde: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    fechaHasta: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).optional()
+  }).custom((query, helpers) => {
+    const isCalendarDate = (value) => {
+      if (!value) return true;
+      const [year, month, day] = value.split('-').map(Number);
+      const parsed = new Date(0);
+      parsed.setUTCHours(0, 0, 0, 0);
+      parsed.setUTCFullYear(year, month - 1, day);
+      return parsed.getUTCFullYear() === year
+        && parsed.getUTCMonth() === month - 1
+        && parsed.getUTCDate() === day;
+    };
+
+    if (!isCalendarDate(query.fechaDesde) || !isCalendarDate(query.fechaHasta)) {
+      return helpers.error('any.invalid');
+    }
+    if (query.fechaDesde && query.fechaHasta && query.fechaDesde > query.fechaHasta) {
+      return helpers.error('any.invalid');
+    }
+    return query;
+  }).messages({
+    'any.invalid': 'El rango de fechas del viaje no es válido.'
   })
 };
 
@@ -305,9 +333,21 @@ const calificacionSchemas = {
   }),
 
   query: Joi.object({
-    tipo: Joi.string().optional(),
-    referencia: Joi.string().optional(),
-    usuario: Joi.string().optional()
+    tipo: Joi.string().valid('hotel', 'lugarTuristico').optional(),
+    referencia: Joi.string().hex().length(24).optional(),
+    usuario: Joi.string().hex().length(24).optional()
+  })
+};
+
+const recomendacionSchemas = {
+  guardados: Joi.object({
+    usuarioId: Joi.string().hex().length(24).optional(),
+    rutaId: Joi.string().hex().length(24).required()
+  }),
+
+  guardadosPorProvincia: Joi.object({
+    provinciaOrigen: Joi.string().trim().min(1).max(100).required(),
+    ciudadDestino: Joi.string().trim().min(1).max(100).required()
   })
 };
 
@@ -319,5 +359,6 @@ module.exports = {
   rutaSchemas,
   hotelSchemas,
   lugarTuristicoSchemas,
+  recomendacionSchemas,
   calificacionSchemas
 };

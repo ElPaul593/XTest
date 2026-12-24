@@ -4,9 +4,18 @@
  * como dentro del JWT. Aquí se guarda y se expone de forma consistente.
  */
 
+const SESSION_ROLES = new Set(['admin', 'user', 'agente', 'verificador']);
+const JWT_PATTERN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+
 export function setSession({ token, role } = {}) {
+  if (token && (typeof token !== 'string' || !JWT_PATTERN.test(token))) {
+    throw new TypeError('Token de sesión inválido');
+  }
+
+  if (role && (typeof role !== 'string' || !SESSION_ROLES.has(role.trim().toLowerCase()))) {
+    throw new TypeError('Rol de sesión inválido');
+  }
   if (token) localStorage.setItem('token', token);
-  if (role) localStorage.setItem('role', String(role).toLowerCase());
 }
 
 /**
@@ -40,15 +49,14 @@ function decodeRoleFromToken() {
   if (!token) return null;
   try {
     const payload = JSON.parse(atob(token.split('.')[1]));
-    return payload.role ? String(payload.role).toLowerCase() : null;
+    const role = payload.role ? String(payload.role).toLowerCase() : null;
+    return SESSION_ROLES.has(role) ? role : null;
   } catch {
     return null;
   }
 }
 
 export function getRole() {
-  const stored = localStorage.getItem('role');
-  if (stored) return String(stored).toLowerCase();
   return decodeRoleFromToken();
 }
 
@@ -75,6 +83,10 @@ export function isAgente() {
   return getRole() === 'agente';
 }
 
+export function isVerificador() {
+  return getRole() === 'verificador';
+}
+
 export function clearSession() {
   localStorage.removeItem('token');
   localStorage.removeItem('role');
@@ -85,5 +97,6 @@ export function clearSession() {
 export function homePathForRole(role = getRole()) {
   if (role === 'admin') return '/admin';
   if (role === 'agente') return '/agente';
+  if (role === 'verificador') return '/agente';
   return '/dashboard';
 }

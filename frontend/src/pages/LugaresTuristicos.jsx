@@ -59,8 +59,20 @@ function LugarDetalle({ lugar, onClose }) {
   const ciudad = encodeURIComponent(lugar.ciudad);
 
   return createPortal(
-    <div className="lugar-detalle" role="dialog" aria-modal="true" aria-label={lugar.nombre} onClick={onClose}>
-      <div className="lugar-detalle__caja" onClick={(e) => e.stopPropagation()}>
+    <div className="lugar-detalle">
+      <button
+        type="button"
+        className="lugar-detalle__backdrop"
+        aria-label={`Cerrar detalle de ${lugar.nombre}`}
+        tabIndex={-1}
+        onClick={onClose}
+      />
+      <div
+        className="lugar-detalle__caja"
+        role="dialog"
+        aria-modal="true"
+        aria-label={lugar.nombre}
+      >
         <button type="button" className="lugar-detalle__cerrar" aria-label="Cerrar" onClick={onClose}><Icon name="x" size={18} /></button>
         <div className="lugar-detalle__imagen"><LugarImagen lugar={lugar} ancho={1000} /></div>
         <div className="lugar-detalle__cuerpo">
@@ -92,13 +104,17 @@ export default function LugaresTuristicos() {
   const [tipo, setTipo] = useState('');
   const [visibles, setVisibles] = useState(LUGARES_POR_TANDA);
   const [lugarAbierto, setLugarAbierto] = useState(null);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
-    (async () => {
+    void (async () => {
       setLoading(true);
       try {
         const data = await getLugaresTuristicos();
         setLugares(Array.isArray(data) ? data : []);
+      } catch (loadError) {
+        console.error('[LugaresTuristicos] No se pudo cargar el catálogo');
+        setError('No se pudieron cargar los lugares turísticos. Inténtalo nuevamente.');
       } finally {
         setLoading(false);
       }
@@ -149,6 +165,8 @@ export default function LugaresTuristicos() {
           <h1>Lugares turísticos</h1>
           <p>Descubre qué visitar en Ecuador</p>
         </div>
+
+        {error && <p className="error-message" role="alert">{error}</p>}
 
         <div className="lugares-filtros">
           <input

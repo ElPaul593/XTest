@@ -1,4 +1,16 @@
 const LugarTuristico = require('../models/lugarTuristicoModel');
+const pickAllowedFields = require('../utils/pickAllowedFields');
+
+const LUGAR_TURISTICO_FIELDS = [
+  'nombre',
+  'ciudad',
+  'direccion',
+  'descripcion',
+  'tipo',
+  'horario',
+  'precioEntrada',
+  'imagen'
+];
 
 /**
  * PATRÓN DE DISEÑO: Repository Pattern
@@ -36,7 +48,7 @@ exports.findByCiudad = async (ciudad) => {
     ciudad: { $regex: new RegExp(`^${ciudadEscapada}$`, 'i') }
   }).sort({ createdAt: -1 }).lean();
   
-  console.log(`Buscando lugares para ciudad: "${ciudadNormalizada}", encontrados: ${lugares.length}`);
+  console.log(`Buscando lugares turísticos, encontrados: ${lugares.length}`);
   
   return lugares;
 };
@@ -46,14 +58,14 @@ exports.findById = async (id) => {
 };
 
 exports.create = async (data) => {
-  const lugar = new LugarTuristico(data);
+  const lugar = new LugarTuristico(pickAllowedFields(data, LUGAR_TURISTICO_FIELDS));
   return lugar.save();
 };
 
 exports.updateById = async (id, data) => {
   return LugarTuristico.findByIdAndUpdate(
     id,
-    { $set: data },
+    { $set: pickAllowedFields(data, LUGAR_TURISTICO_FIELDS) },
     { new: true, runValidators: true }
   ).lean();
 };

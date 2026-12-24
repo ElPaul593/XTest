@@ -2,7 +2,8 @@ import api from './api';
 
 export async function login({ cedula, pasaporte, password }) {
   try {
-    const resp = await api.post('/auth/login', { cedula, pasaporte, password });
+    // 60 s: el backend en Render puede estar despertando (arranque en frío).
+    const resp = await api.post('/auth/login', { cedula, pasaporte, password }, { timeout: 60000 });
     return resp.data;
   } catch (err) {
     
@@ -24,10 +25,9 @@ export async function register(payload) {
 /**
  * Solicita el enlace de recuperación de contraseña.
  *
- * El backend genera el token y delega el ENVÍO del correo en la API consumidora
- * (`backend/src/services/mailerService.js`). El enlace que recibe el usuario
- * apunta al backend: `{VERCEL_BACKEND_URL}/api/auth/reset-password/{token}`, que
- * valida el token en el servidor antes de mostrar el formulario.
+ * El backend genera el token y delega el ENVÍO del correo en el servicio
+ * centralizado de correo. El enlace abre el login desplegado con el token; esta
+ * SPA lo valida y consume mediante los endpoints de recuperación del backend.
  *
  * Responde siempre con el mismo mensaje exista o no una cuenta con ese correo,
  * para que el endpoint no sirva como lista de usuarios registrados.
@@ -50,20 +50,58 @@ export async function requestPasswordReset(datos) {
   }
 }
 
+export async function validatePasswordResetToken(token) {
+  try {
+    const resp = await api.get(`/auth/reset-password/${encodeURIComponent(token)}`);
+    return resp.data;
+  } catch (err) {
+    const message =
+      err?.response?.data?.message ||
+      err?.response?.data?.error ||
+      err.message ||
+      'El enlace de recuperación no es válido o ya caducó. Solicita uno nuevo.';
+    throw new Error(message);
+  }
+}
+
+export async function resetPassword(token, password) {
+  try {
+    const resp = await api.post(
+      `/auth/reset-password/${encodeURIComponent(token)}`,
+      { password }
+    );
+    return resp.data;
+  } catch (err) {
+    const message =
+      err?.response?.data?.message ||
+      err?.response?.data?.error ||
+      err.message ||
+      'No se pudo cambiar la contraseña.';
+    throw new Error(message);
+  }
+}
+
 /**
  * Estado del acceso con Google: si está habilitado y con qué client id.
  * Se pide al backend para no duplicar el client id en un `.env` del frontend
  * que podría desincronizarse.
  */
-export async function getGoogleConfig() {
-  try {
-    const resp = await api.get('/auth/google/config');
-    return resp.data;
-  } catch {
-    // Si el backend no responde, el botón simplemente no se muestra: el acceso
-    // con cédula/pasaporte sigue disponible.
-    return { habilitado: false, clientId: null };
+export async function getGoogleConfig({ reintentos = 0 } = {}) {
+  // Tiempo de espera largo: el backend en Render puede tardar ~1 min en
+  // despertar, y con los 8 s por defecto el botón de Google no aparecía en la
+  // primera visita.
+  for (let intento = 0; intento <= reintentos; intento += 1) {
+    try {
+      const resp = await api.get('/auth/google/config', { timeout: 60000 });
+      return resp.data;
+    } catch (err) {
+      // Una respuesta del servidor (4xx/5xx) es definitiva; un fallo de red o
+      // un timeout se reintenta.
+      if (err?.response) return { habilitado: false, clientId: null };
+    }
   }
+  // Si el backend no responde, el acceso con cédula/pasaporte sigue disponible.
+  return { habilitado: false, clientId: null, sinRespuesta: true };
 }
 
 /**
@@ -77,7 +115,7 @@ export async function getGoogleConfig() {
  */
 export async function loginConGoogle(credential) {
   try {
-    const resp = await api.post('/auth/google', { credential });
+    const resp = await api.post('/auth/google', { credential }, { timeout: 60000 });
     return resp.data;
   } catch (err) {
     const message =

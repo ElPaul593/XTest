@@ -31,7 +31,7 @@ export async function getPasajeros(rutaId) {
  */
 export async function verificarBoleto(codigo) {
   try {
-    const res = await api.post('/agente/verificar', { codigo });
+    const res = await api.post('/agente/verificar', { codigo }, { timeout: 30000 });
     return res.data; // { estado, pasajero, ruta, asientos, pertenece, mensaje, ... }
   } catch (err) {
     throw new Error(err.response?.data?.error || err.message || 'Error al verificar el boleto');
@@ -45,5 +45,20 @@ export async function togglePasajero(rutaId, reservaId, verified) {
     return res.data; // pasajero actualizado
   } catch (err) {
     throw new Error(err.response?.data?.error || err.message || 'Error al actualizar el pasajero');
+  }
+}
+
+/**
+ * Estado actual del bus de un viaje: asientos (a bordo / falta / apartado /
+ * libre), pasajeros, cuántos faltan y hora de salida.
+ * @param {string} rutaId
+ * @param {string} [fecha] yyyy-mm-dd (por defecto, hoy en Ecuador)
+ */
+export async function getViaje(rutaId, fecha) {
+  try {
+    const res = await api.get(`/agente/rutas/${rutaId}/viaje`, { params: { fecha: fecha || undefined }, timeout: 30000 });
+    return res.data;
+  } catch (err) {
+    throw new Error(err.response?.data?.error || err.message || 'Error al obtener el estado del bus');
   }
 }

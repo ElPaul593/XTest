@@ -5,6 +5,14 @@ const Calificacion = require('../models/calificacionModel');
 const { authenticateToken, authorizeOwnerOrAdmin } = require('../middleware/auth');
 const validate = require('../middleware/validation');
 const { calificacionSchemas } = require('../validations/schemas');
+const { rateLimit } = require('express-rate-limit');
+
+const calificacionLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 100,
+  standardHeaders: true,
+  legacyHeaders: false
+});
 
 /**
  * @swagger
@@ -27,7 +35,7 @@ const { calificacionSchemas } = require('../validations/schemas');
  *       401:
  *         description: No autorizado
  */
-router.get('/', authenticateToken, calificacionController.getAll);
+router.get('/', calificacionLimiter, authenticateToken, validate(calificacionSchemas.query, 'query'), calificacionController.getAll);
 
 /**
  * @swagger
@@ -51,7 +59,7 @@ router.get('/', authenticateToken, calificacionController.getAll);
  *       404:
  *         description: Calificación no encontrada
  */
-router.get('/:id', authenticateToken, calificacionController.getById);
+router.get('/:id', calificacionLimiter, authenticateToken, calificacionController.getById);
 
 /**
  * @swagger
@@ -73,7 +81,7 @@ router.get('/:id', authenticateToken, calificacionController.getById);
  *       401:
  *         description: No autorizado
  */
-router.post('/', authenticateToken, validate(calificacionSchemas.create, 'body'), calificacionController.create);
+router.post('/', calificacionLimiter, authenticateToken, validate(calificacionSchemas.create, 'body'), calificacionController.create);
 
 /**
  * @swagger
@@ -97,7 +105,7 @@ router.post('/', authenticateToken, validate(calificacionSchemas.create, 'body')
  *       403:
  *         description: Acceso denegado
  */
-router.put('/:id', authenticateToken, authorizeOwnerOrAdmin(Calificacion, 'usuario'), validate(calificacionSchemas.update, 'body'), calificacionController.update);
+router.put('/:id', calificacionLimiter, authenticateToken, authorizeOwnerOrAdmin(Calificacion, 'usuario'), validate(calificacionSchemas.update, 'body'), calificacionController.update);
 
 /**
  * @swagger
@@ -121,6 +129,6 @@ router.put('/:id', authenticateToken, authorizeOwnerOrAdmin(Calificacion, 'usuar
  *       403:
  *         description: Acceso denegado
  */
-router.delete('/:id', authenticateToken, authorizeOwnerOrAdmin(Calificacion, 'usuario'), calificacionController.delete);
+router.delete('/:id', calificacionLimiter, authenticateToken, authorizeOwnerOrAdmin(Calificacion, 'usuario'), calificacionController.delete);
 
 module.exports = router;

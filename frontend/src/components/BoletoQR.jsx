@@ -28,13 +28,19 @@ export default function BoletoQR({ reserva, onClose }) {
   const qrText = JSON.stringify(payload);
 
   return (
-    <div
-      className="boleto-qr-overlay"
-      onClick={onClose}
-    >
+    <div className="boleto-qr-overlay">
+      <button
+        type="button"
+        className="boleto-qr-backdrop"
+        aria-label="Cerrar boleto"
+        tabIndex={-1}
+        onClick={onClose}
+      />
       <div
         className="boleto-qr-dialog"
-        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="boleto-qr-title"
       >
         <button
           onClick={onClose}
@@ -43,7 +49,7 @@ export default function BoletoQR({ reserva, onClose }) {
         >
           <Icon name="x" size={18} />
         </button>
-        <h2><Icon name="ticket" size="0.9em" /> Tu boleto</h2>
+        <h2 id="boleto-qr-title"><Icon name="ticket" size="0.9em" /> Tu boleto</h2>
         <p className="boleto-qr-route">{origen} <Icon name="arrow-right" size={14} /> {destino}</p>
 
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '16px' }}>

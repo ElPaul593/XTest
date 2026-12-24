@@ -17,7 +17,7 @@ describe('RutaService', () => {
     RutaRepo.findByEndpoints.mockResolvedValue(null);
   });
 
-  test('crea una ruta guardando la duración con formato de horas', async () => {
+  test('crea una ruta con capacidad fija de 40 y duración con formato de horas', async () => {
     const savedRoute = { _id: 'route-1', from: 'Quito', to: 'Cuenca', duration: '4 horas' };
     RutaRepo.create.mockResolvedValue(savedRoute);
 
@@ -27,16 +27,17 @@ describe('RutaService', () => {
       price: 10,
       duration: 4,
       horaSalida: '08:00',
-      seats: 40
+      seats: 56
     });
 
     expect(RutaRepo.create).toHaveBeenCalledWith(expect.objectContaining({
       name: 'Quito - Cuenca',
-      duration: '4 horas'
+      duration: '4 horas',
+      seats: 40
     }));
   });
 
-  test('actualiza una ruta y normaliza la nueva duración', async () => {
+  test('actualiza una ruta con capacidad fija de 40 y normaliza la duración', async () => {
     const updatedRoute = { _id: 'route-1', from: 'Quito', to: 'Guayaquil', duration: '16 horas' };
     RutaRepo.updateById.mockResolvedValue(updatedRoute);
 
@@ -46,12 +47,13 @@ describe('RutaService', () => {
       price: 18,
       duration: 16,
       horaSalida: '08:00',
-      seats: 40
+      seats: 56
     });
 
     expect(RutaRepo.updateById).toHaveBeenCalledWith('route-1', expect.objectContaining({
       name: 'Quito - Guayaquil',
-      duration: '16 horas'
+      duration: '16 horas',
+      seats: 40
     }));
     expect(result).toEqual(updatedRoute);
   });

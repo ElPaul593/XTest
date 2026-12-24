@@ -3,7 +3,8 @@ const asyncHandler = require('../utils/asyncHandler');
 
 /**
  * PATRÓN DE DISEÑO: Service Layer Pattern (Controlador)
- * Maneja las peticiones HTTP del Agente de Turismo y delega en AgenteService.
+ * Maneja las peticiones HTTP del control de abordaje (verificador, agente y
+ * admin) y delega en AgenteService.
  *
  * PRINCIPIO SOLID: Single Responsibility Principle (SRP)
  * Responsabilidad única: traducir HTTP <-> lógica de verificación de boletos.
@@ -15,7 +16,15 @@ exports.getRutas = asyncHandler(async (req, res) => {
 });
 
 exports.getPasajeros = asyncHandler(async (req, res) => {
-  const result = await AgenteService.getPasajeros(req.user, req.params.rutaId);
+  const result = await AgenteService.getPasajeros(req.user, req.params.rutaId, { fecha: req.query.fecha });
+  res.json(result);
+});
+
+exports.getViaje = asyncHandler(async (req, res) => {
+  const result = await AgenteService.getViaje(req.user, {
+    rutaId: req.params.rutaId,
+    fecha: req.query.fecha
+  });
   res.json(result);
 });
 

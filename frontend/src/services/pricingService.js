@@ -30,22 +30,21 @@ export async function getPricing(cantidad, rutaId = null) {
   }
 
   try {
-    console.log(`[PricingService] Llamando con cantidad: ${cantidad}, rutaId: ${rutaId}`);
-
     // Llamar al proxy - envía rutaId para usar precio de ruta local
     const response = await axios.post(`${API_BASE_URL}/pricing/calcular-precio`, {
       cantidad: Number(cantidad),
       rutaId: rutaId // Para que backend use precio de la ruta
     }, { timeout: 30000 });
 
-    console.log('[PricingService] Pricing response:', response.data);
-
     return {
       ok: true,
       ...response.data
     };
   } catch (err) {
-    console.error('[PricingService] Error calculando precio:', err);
+    console.error(
+      '[PricingService] Error calculando precio:',
+      String(err?.message || err).replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ')
+    );
     return {
       ok: false,
       error: 'No se pudo obtener el precio vigente de la ruta'

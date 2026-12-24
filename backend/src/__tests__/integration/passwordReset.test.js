@@ -12,6 +12,7 @@ jest.mock('../../services/mailerService', () => {
   return {
     // La plantilla sí es la de verdad: así el test comprueba que el enlace se
     // incrusta correctamente en el HTML que recibe el usuario.
+    construirCorreoVerificacion: real.construirCorreoVerificacion,
     construirCorreoResetPassword: real.construirCorreoResetPassword,
     enviarCorreo: jest.fn().mockResolvedValue({ ok: true, id: 'test-mail-id' })
   };
@@ -43,7 +44,7 @@ function tokenDelUltimoCorreo() {
   if (llamadas.length === 0) return null;
 
   const { html, text } = llamadas[llamadas.length - 1][0];
-  const match = String(html || text).match(/\/api\/auth\/reset-password\/([a-f0-9]{64})/);
+  const match = String(html || text).match(/[?&]resetToken=([a-f0-9]{64})/);
   return match ? match[1] : null;
 }
 
@@ -66,7 +67,9 @@ beforeEach(async () => {
   const User = require('../../models/userModel');
   await User.deleteMany({});
   MailerService.enviarCorreo.mockClear();
+  jest.spyOn(AuthService, 'enviarVerificacionEmail').mockResolvedValue({ ok: true });
   await AuthService.register(USUARIO);
+  MailerService.enviarCorreo.mockClear();
 });
 
 describe('Recuperación de contraseña', () => {
@@ -86,6 +89,8 @@ describe('Recuperación de contraseña', () => {
 
       const token = tokenDelUltimoCorreo();
       expect(token).toMatch(/^[a-f0-9]{64}$/);
+      expect(correo.html).toContain(`https://culturaltrip.vercel.app/login?resetToken=${token}`);
+      expect(correo.html).not.toContain('localhost');
 
       // En la BD solo debe quedar el hash: el token en claro nunca se persiste.
       const User = require('../../models/userModel');

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Navigate } from 'react-router-dom';
-import { isAuthenticated, isAdmin, isAgente, homePathForRole } from '../services/session';
+import { isAuthenticated, isAdmin, isAgente, isVerificador, homePathForRole } from '../services/session';
 
 /**
  * Pantallas solo para visitantes: portada, inicio de sesión, registro y
@@ -35,10 +35,15 @@ export function AdminRoute({ children }) {
 }
 
 /**
- * Requiere rol agente (o admin). Sin sesión -> /login; con sesión sin permiso -> /dashboard.
+ * Requiere rol agente, verificador o admin. Sin sesión -> /login; con sesión
+ * sin permiso -> /dashboard.
+ *
+ * Los tres roles ven el panel completo: escaneo del QR, estado del bus y
+ * control de abordaje. El Verificador es el personal del terminal que escanea
+ * los boletos de los pasajeros.
  */
 export function AgenteRoute({ children }) {
   if (!isAuthenticated()) return <Navigate to="/login" replace />;
-  if (!isAgente() && !isAdmin()) return <Navigate to="/dashboard" replace />;
+  if (!isAgente() && !isVerificador() && !isAdmin()) return <Navigate to="/dashboard" replace />;
   return children;
 }

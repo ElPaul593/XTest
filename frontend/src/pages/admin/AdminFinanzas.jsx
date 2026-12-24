@@ -50,12 +50,12 @@ export default function AdminFinanzas() {
     <div className="dashboard-section finanzas-filtros">
       <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-end', flexWrap: 'wrap' }}>
         <div>
-          <label style={{ display: 'block', fontSize: '13px' }}>Desde</label>
-          <input className="input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+          <label htmlFor="finanzas-desde" style={{ display: 'block', fontSize: '13px' }}>Desde</label>
+          <input id="finanzas-desde" className="input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
         </div>
         <div>
-          <label style={{ display: 'block', fontSize: '13px' }}>Hasta</label>
-          <input className="input" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+          <label htmlFor="finanzas-hasta" style={{ display: 'block', fontSize: '13px' }}>Hasta</label>
+          <input id="finanzas-hasta" className="input" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
         </div>
         <button type="button" className="btn btn-secondary" onClick={cargar}>Aplicar</button>
       </div>

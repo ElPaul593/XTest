@@ -131,3 +131,109 @@
         transform: translateY(0);
     }
 }
+/* Mapa de asientos + panel del viaje (terminal de salida y trayecto) */
+.seat-booking-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 560px) minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+}
+
+.trip-side {
+    position: sticky;
+    top: calc(var(--topbar-h, 68px) + 12px);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px;
+    border: 1px solid var(--glass-accent-border, var(--border));
+    border-radius: var(--radius-lg, 20px);
+    background: var(--glass-bg-strong, rgba(20, 20, 26, 0.72));
+    box-shadow: var(--glass-shadow), var(--glass-highlight);
+    color: var(--text);
+}
+
+.trip-side--error {
+    color: var(--error-ink, #fecaca);
+}
+
+.trip-side__titulo {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 20px;
+    color: var(--text);
+}
+
+.trip-side__presentate {
+    display: flex;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: var(--radius-md, 14px);
+    background: linear-gradient(135deg, rgba(37, 99, 235, 0.22), rgba(255, 214, 10, 0.12));
+    border: 1px solid rgba(37, 99, 235, 0.45);
+}
+
+.trip-side__presentate div {
+    display: grid;
+    gap: 2px;
+}
+
+.trip-side__presentate strong {
+    font-size: 16px;
+    color: var(--text);
+}
+
+.trip-side__presentate small {
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.trip-side__rotulo {
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.trip-side__consejo {
+    margin-top: 4px;
+}
+
+.trip-side__pin {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: #2563eb;
+    color: #fff;
+}
+
+.trip-side__llegada {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.trip-side__llegada strong {
+    color: var(--text);
+}
+
+@media (max-width: 980px) {
+    .seat-booking-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .trip-side {
+        position: static;
+    }
+}

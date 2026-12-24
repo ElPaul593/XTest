@@ -32,9 +32,16 @@ export async function getAllReservations(page = 1, limit = 10, filters = {}) {
  * Obtiene las reservas del usuario autenticado
  * Endpoint: GET /api/reservas/mine
  */
-export async function getUserReservations(page = 1, limit = 10) {
+export async function getUserReservations(page = 1, limit = 10, filters = {}) {
   try {
-    const response = await api.get(`/reservas/mine?page=${page}&limit=${limit}`, {
+    const params = new URLSearchParams({
+      page: page.toString(),
+      limit: limit.toString()
+    });
+    if (filters.fechaDesde) params.set('fechaDesde', filters.fechaDesde);
+    if (filters.fechaHasta) params.set('fechaHasta', filters.fechaHasta);
+
+    const response = await api.get(`/reservas/mine?${params.toString()}`, {
       headers: getAuthHeaders()
     });
     return response.data;

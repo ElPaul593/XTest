@@ -22,7 +22,8 @@ const PagoSchema = new mongoose.Schema({
   total: { type: Number, default: 0 },
   pricing: { type: mongoose.Schema.Types.Mixed },
   motivoRechazo: { type: String },
-  reserva: { type: mongoose.Schema.Types.ObjectId, ref: 'Reserva' }
+  reserva: { type: mongoose.Schema.Types.ObjectId, ref: 'Reserva' },
+  boletoEmailEnviado: { type: Boolean, default: false }
 }, { timestamps: true });
 
 PagoSchema.index({ estado: 1, createdAt: -1 });

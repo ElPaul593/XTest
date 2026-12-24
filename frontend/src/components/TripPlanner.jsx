@@ -26,12 +26,12 @@ function getGuia({ origen, destino, paso, opciones }) {
  *
  * `opciones` tiene, por paso, un Map provincia → Set de ciudades con rutas.
  */
-export default function TripPlanner({ origen, destino, paso, opciones, onPasoChange, onSelect, children }) {
+export default function TripPlanner({ origen, destino, paso, opciones, onPasoChange, onSelect, children, aside = null }) {
   const valores = { origen, destino };
   const opcionesPaso = opciones[paso];
 
   return (
-    <div className="trip-planner">
+    <div className={`trip-planner${aside ? ' trip-planner--trayecto' : ''}`}>
       <div className="trip-planner__panel">
         <p className="trip-planner__guide" role="status">
           {getGuia({ origen, destino, paso, opciones: opcionesPaso })}
@@ -88,13 +88,17 @@ export default function TripPlanner({ origen, destino, paso, opciones, onPasoCha
         {children}
       </div>
 
-      <EcuadorMapSelector
-        origin={origen}
-        destination={destino}
-        activeStep={paso}
-        available={opcionesPaso}
-        onSelect={(provincia) => onSelect(paso, provincia === valores[paso] ? '' : provincia)}
-      />
+      {/* Con una ruta elegida, a la derecha va su trayecto real (Google Maps
+          entre terminales); sin ella, el mapa de provincias para elegir. */}
+      {aside || (
+        <EcuadorMapSelector
+          origin={origen}
+          destination={destino}
+          activeStep={paso}
+          available={opcionesPaso}
+          onSelect={(provincia) => onSelect(paso, provincia === valores[paso] ? '' : provincia)}
+        />
+      )}
     </div>
   );
 }

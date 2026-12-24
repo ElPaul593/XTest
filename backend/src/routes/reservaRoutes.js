@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const reservaController = require('../controllers/reservaController');
 const Reserva = require('../models/reservaModel');
+const ReservaRepo = require('../repositories/reservaRepo');
 const { authenticateToken, requireAdminAccess, authorizeOwnerOrAdmin } = require('../middleware/auth');
 const validate = require('../middleware/validation');
 const { reservaSchemas } = require('../validations/schemas');
@@ -123,6 +124,18 @@ router.post(
  *         schema:
  *           type: integer
  *           default: 10
+ *       - in: query
+ *         name: fechaDesde
+ *         description: Fecha inicial del viaje (inclusive, formato YYYY-MM-DD)
+ *         schema:
+ *           type: string
+ *           format: date
+ *       - in: query
+ *         name: fechaHasta
+ *         description: Fecha final del viaje (inclusive, formato YYYY-MM-DD)
+ *         schema:
+ *           type: string
+ *           format: date
  *     responses:
  *       200:
  *         description: Lista de mis reservas
@@ -140,30 +153,19 @@ router.post(
  *       401:
  *         description: No autorizado
  */
-router.get('/mine', authenticateToken, asyncHandler(async (req, res) => {
-  const { page = 1, limit = 10 } = req.query;
-  const skip = (page - 1) * limit;
-
-  const [list, total] = await Promise.all([
-    Reserva.find({ user: req.user._id })
-      .populate('ruta', 'from to price duration horaSalida duracionEstimada polyline')
-      .lean()
-      .skip(skip)
-      .limit(Number(limit))
-      .sort({ createdAt: -1 }),
-    Reserva.countDocuments({ user: req.user._id })
-  ]);
-
-  const totalPages = Math.ceil(total / limit);
+router.get('/mine', authenticateToken, validate(reservaSchemas.mine, 'query'), asyncHandler(async (req, res) => {
+  const { page, limit, fechaDesde, fechaHasta } = req.query;
+  const result = await ReservaRepo.findMine({
+    page,
+    limit,
+    userId: req.user._id,
+    fechaDesde,
+    fechaHasta
+  });
 
   res.json({
-    data: list.map(serializeReserva),
-    pagination: {
-      page: Number(page),
-      limit: Number(limit),
-      total,
-      totalPages
-    }
+    ...result,
+    data: result.data.map(serializeReserva)
   });
 }));
 

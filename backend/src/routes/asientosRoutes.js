@@ -113,9 +113,10 @@ async function getActiveHolds(rutaId, fecha) {
  * sin este cruce un asiento pagado volvería a aparecer libre.
  */
 async function getAsientosVendidos(rutaId, fecha) {
-  if (!mongoose.isValidObjectId(rutaId)) return new Set();
+  if (typeof rutaId !== 'string' || !/^[a-f\d]{24}$/i.test(rutaId)) return new Set();
+  const rutaObjectId = new mongoose.Types.ObjectId(rutaId);
 
-  const reservas = await Reserva.find({ ruta: rutaId, fecha: String(fecha), status: 'reserved' })
+  const reservas = await Reserva.find({ ruta: rutaObjectId, fecha: String(fecha), status: 'reserved' })
     .select('seatNumber seatNumbers')
     .lean();
 
@@ -290,12 +291,21 @@ router.get("/disponibles", asyncHandler(async (req, res) => {
  *     tags: [Asientos]
  */
 router.get("/holds", asyncHandler(async (req, res) => {
+  // Filtros opcionales. Sin ellos se devolvían los bloqueos de TODAS las rutas
+  // y fechas, y el selector de asientos marcaba como "tuyo" el asiento 18 de
+  // este bus porque tenías apartado el 18 de otro viaje (y no se podía
+  // desmarcar, porque ese bloqueo no era de este viaje).
+  const filtros = {};
+  ['rutaId', 'fecha', 'userId'].forEach((clave) => {
+    if (typeof req.query[clave] === 'string' && req.query[clave].trim()) filtros[clave] = req.query[clave].trim();
+  });
+
   try {
-    const response = await axios.get(seatApiUrl('holds'), { timeout: TIMEOUT });
+    const response = await axios.get(seatApiUrl('holds'), { params: filtros, timeout: TIMEOUT });
     return res.json({ ok: true, ...response.data, _source: 'external-api' });
   } catch (error) {
     logFallback('holds', error);
-    const holds = await Hold.find({ expiresAt: { $gt: new Date() } }).lean();
+    const holds = await Hold.find({ ...filtros, expiresAt: { $gt: new Date() } }).lean();
     return res.json({ ok: true, holds, count: holds.length, _isFallback: true });
   }
 }));
@@ -334,6 +344,11 @@ router.post("/reservar", asyncHandler(async (req, res) => {
   const { rutaId, fecha, userId, clientId, companyName } = req.body;
   const asientos = normalizarAsientos(req.body);
 
+  if ((userId != null && typeof userId !== 'string')
+    || (clientId != null && typeof clientId !== 'string')) {
+    return res.status(400).json({ ok: false, error: 'El identificador del usuario no es válido' });
+  }
+
   if (!rutaId || !fecha || asientos.length === 0) {
     return res.status(400).json({
       ok: false,
@@ -341,7 +356,7 @@ router.post("/reservar", asyncHandler(async (req, res) => {
     });
   }
 
-  const owner = userId || clientId || 'guest';
+  const owner = userId?.trim() || clientId?.trim() || 'guest';
 
   const [vendidos, precioUnitario] = await Promise.all([
     getAsientosVendidos(rutaId, fecha),

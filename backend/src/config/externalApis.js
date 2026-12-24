@@ -12,6 +12,7 @@
  * llamarlo varias veces es seguro.
  */
 require('dotenv').config();
+const trimTrailingSlashes = require('../utils/trimTrailingSlashes');
 
 /**
  * Configuración centralizada de la API externa de asientos y precios
@@ -45,7 +46,7 @@ require('dotenv').config();
 // La instalación antigua de Render no tiene PayPal: si una variable aún la
 // nombra, se ignora para no conectar el backend a ella.
 const SEAT_API_RETIRADA = 'apiconsumidorac.onrender.com';
-const EXTERNAL_API_URL = (
+const EXTERNAL_API_URL = trimTrailingSlashes(
   [
     process.env.EXTERNAL_API_URL,
     process.env.EXTERNAL_SEAT_API,
@@ -53,7 +54,7 @@ const EXTERNAL_API_URL = (
     process.env.SEAT_API_URL
   ].find((url) => url && !url.includes(SEAT_API_RETIRADA)) ||
   'https://apiconsumidorac.vercel.app'
-).replace(/\/+$/, '');
+);
 
 /**
  * Caminos exactos de la API externa, verificados contra la versión viva.

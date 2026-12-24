@@ -109,10 +109,53 @@ function buildRouteSchedule(ruta, fechaViaje) {
   };
 }
 
+function getEcuadorDateTimeParts(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Guayaquil',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23'
+  }).formatToParts(now);
+
+  return Object.fromEntries(parts
+    .filter((part) => part.type !== 'literal')
+    .map(({ type, value }) => [type, value]));
+}
+
+function isFutureDeparture(fecha, horaSalida, now = new Date()) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha || '')
+    || !/^([01]\d|2[0-3]):[0-5]\d$/.test(horaSalida || '')) return false;
+
+  const [year, month, day] = fecha.split('-').map(Number);
+  const parsedDate = new Date(Date.UTC(year, month - 1, day));
+  if (parsedDate.getUTCFullYear() !== year
+    || parsedDate.getUTCMonth() !== month - 1
+    || parsedDate.getUTCDate() !== day) return false;
+
+  const current = getEcuadorDateTimeParts(now);
+  const currentDate = `${current.year}-${current.month}-${current.day}`;
+  if (fecha !== currentDate) return fecha > currentDate;
+
+  const [scheduledHour, scheduledMinute] = horaSalida.split(':').map(Number);
+  return scheduledHour * 60 + scheduledMinute > Number(current.hour) * 60 + Number(current.minute);
+}
+
+function hasFutureDeparture(ruta, fecha, now = new Date()) {
+  return Array.isArray(ruta?.salidas) && ruta.salidas.some((salida) =>
+    salida?.activo !== false
+    && salida.fecha === fecha
+    && isFutureDeparture(salida.fecha, salida.horaSalida, now));
+}
+
 module.exports = {
   getDeterministicHoraSalida,
   parseDurationToMinutes,
   combineDateAndTime,
   getRouteDurationMinutes,
-  buildRouteSchedule
+  buildRouteSchedule,
+  isFutureDeparture,
+  hasFutureDeparture
 };

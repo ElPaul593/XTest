@@ -1,11 +1,14 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
-import { register } from '../services/auth';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { register, loginConGoogle } from '../services/auth';
+import { setSession, homePathForRole } from '../services/session';
+import GoogleSignInButton from './GoogleSignInButton';
 import { validarCedula } from '../services/cedula';
 import { PAISES } from '../constants/paises';
 import { getCodigoTelefonico } from '../constants/codigosTelefonicos';
 import PasswordInput from './PasswordInput';
 import Icon from './Icon';
+import isValidEmailFormat from '../utils/isValidEmailFormat';
 
 export default function RegisterForm() {
   const [activeTab, setActiveTab] = useState('nacional'); // 'nacional' o 'extranjero'
@@ -46,6 +49,36 @@ export default function RegisterForm() {
    */
   const prefill = location.state?.prefill || null;
   const vieneDeGoogle = location.state?.origen === 'google';
+  const navigate = useNavigate();
+
+  /**
+   * «Regístrate con Google» directamente desde esta pantalla.
+   *
+   * Mismo flujo que en el inicio de sesión: si el correo ya tiene cuenta, se
+   * entra; si no, Google rellena nombre, apellido y correo, y aquí solo falta lo
+   * que Google no puede dar (cédula o pasaporte y teléfono).
+   */
+  const handleGoogleCredential = async (credential) => {
+    setError(null);
+    try {
+      const data = await loginConGoogle(credential);
+      if (data.requiereRegistro) {
+        navigate('/register', {
+          replace: true,
+          state: {
+            prefill: data.perfil,
+            origen: 'google',
+            aviso: 'Tu cuenta de Google se verificó correctamente. Completa tu cédula o pasaporte y tu teléfono para terminar el registro.'
+          }
+        });
+        return;
+      }
+      setSession({ token: data.token, role: data.role });
+      navigate(homePathForRole(data.role));
+    } catch (err) {
+      setError(err.message || 'No se pudo continuar con Google');
+    }
+  };
 
   useEffect(() => {
     if (!prefill) return;
@@ -152,7 +185,7 @@ export default function RegisterForm() {
   const emailError = useMemo(() => {
     if (!touched.email) return null;
     if (!email.trim()) return 'El correo electrónico es requerido';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return 'Ingrese un correo electrónico válido';
+    if (!isValidEmailFormat(email)) return 'Ingrese un correo electrónico válido';
     return null;
   }, [email, touched.email]);
 
@@ -349,6 +382,19 @@ export default function RegisterForm() {
           <div className="success-message" style={{ marginBottom: 'var(--spacing-lg)' }}>
             {location.state?.aviso ||
               'Tu cuenta de Google se verificó correctamente. Completa los datos que faltan para terminar el registro.'}
+          </div>
+        )}
+
+        {/* Registro rápido con Google, visible desde el primer momento. */}
+        {!vieneDeGoogle && (
+          <div className="register-google">
+            <GoogleSignInButton
+              onCredential={handleGoogleCredential}
+              onError={(msg) => setError(msg)}
+              texto="signup_with"
+              separador={false}
+            />
+            <p className="register-google__nota">o completa el formulario</p>
           </div>
         )}
         
