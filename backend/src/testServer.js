@@ -53,7 +53,9 @@ async function start() {
   process.env.MONGO_URI = mongoServer.getUri(DATABASE_NAME);
 
   let server;
+  let sandbox;
   try {
+    sandbox = await require('./e2eProviders')(process.env.MONGO_URI);
     const app = require('./app');
     await mongoose.connection.asPromise();
     if (mongoose.connection.name !== DATABASE_NAME) {
@@ -74,6 +76,7 @@ async function start() {
     if (server?.listening) {
       await new Promise((resolve) => server.close(resolve));
     }
+    await sandbox?.close();
     await mongoose.disconnect();
     await mongoServer.stop();
     throw error;
@@ -88,6 +91,7 @@ async function start() {
         server.close((error) => error ? reject(error) : resolve());
       });
     }
+    await sandbox?.close();
     await mongoose.disconnect();
     await mongoServer.stop();
   };

@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+process.env.XTEST_RUN ||= randomUUID();
 import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
@@ -21,6 +23,7 @@ export default defineConfig({
       cwd: '../backend',
       env: {
         NODE_ENV: 'test',
+        XTEST_RUN: process.env.XTEST_RUN,
         PORT: '5001',
         HOST: '127.0.0.1',
         CORS_ORIGINS: 'http://127.0.0.1:5174'
