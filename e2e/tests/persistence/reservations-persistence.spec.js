@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { API_URL, createRoute, loginAsAdmin, registerAndLogin } from './helpers.js';
 
-test('reservas: reserva de asiento, conflicto y cancelación quedan persistidos', async ({ request }) => {
+test('XT-E2E-62 | reservas: reserva de asiento, conflicto y cancelación quedan persistidos', async ({ request }) => {
   const user = await registerAndLogin(request);
   const adminToken = await loginAsAdmin(request);
   const route = await createRoute(request, adminToken);

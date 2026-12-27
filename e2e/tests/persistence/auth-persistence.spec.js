@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { API_URL, newUser } from './helpers.js';
 
-test('registro desde la SPA persiste en MongoDB y permite iniciar sesión', async ({ page, request }) => {
+test('XT-E2E-61 | registro desde la SPA persiste en MongoDB y permite iniciar sesión', async ({ page, request }) => {
   const user = newUser();
 
   await page.goto('/register');

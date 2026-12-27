@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { API_URL, loginAsAdmin, registerAndLogin } from './helpers.js';
 
-test('rutas: control de acceso y persistencia de crear, editar y eliminar', async ({ request }) => {
+test('XT-E2E-63 | rutas: control de acceso y persistencia de crear, editar y eliminar', async ({ request }) => {
   const user = await registerAndLogin(request);
   const adminToken = await loginAsAdmin(request);
   const routeData = {

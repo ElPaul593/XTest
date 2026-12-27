@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { API_URL, registerAndLogin } from './helpers.js';
 
-test('calificaciones: crear, consultar, actualizar y eliminar usando MongoDB real', async ({ request }) => {
+test('XT-E2E-64 | calificaciones: crear, consultar, actualizar y eliminar usando MongoDB real', async ({ request }) => {
   const user = await registerAndLogin(request);
   const reference = '507f1f77bcf86cd799439011';
   const data = {

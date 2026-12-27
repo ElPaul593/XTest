@@ -4,6 +4,7 @@ export default defineConfig({
   testDir: './tests/persistence',
   outputDir: 'test-results-persistence',
   timeout: 45000,
+  workers: 1,
   expect: { timeout: 12000 },
   retries: process.env.CI ? 1 : 0,
   reporter: [['list'], ['html', { outputFolder: 'playwright-persistence-report', open: 'never' }], ['junit', { outputFile: 'test-results/persistence-results.xml' }]],
@@ -33,6 +34,7 @@ export default defineConfig({
       cwd: '../frontend',
       env: {
         VITE_API_URL: '/api',
+        VITE_SEAT_API_URL: 'http://127.0.0.1:5174/api/asientos',
         VITE_API_PROXY_TARGET: 'http://127.0.0.1:5001'
       },
       url: 'http://127.0.0.1:5174',

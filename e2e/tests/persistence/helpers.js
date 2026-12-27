@@ -62,7 +62,8 @@ export async function createRoute(request, token, suffix = randomUUID()) {
       to: 'Quito',
       price: 15,
       duration: 8,
-      horaSalida: '08:00'
+      horaSalida: '08:00',
+      salidas: [{fecha:'2099-12-30',horaSalida:'08:00',activo:true},{fecha:'2099-12-31',horaSalida:'09:00',activo:false}]
     }
   });
   if (response.status() !== 201) {

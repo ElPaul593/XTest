@@ -58,18 +58,45 @@ creación/consulta/conflicto/cancelación de reservas y CRUD de calificaciones.
 No reemplaza los flujos existentes con mocks: las dos suites se ejecutan por
 separado con `npm test` y `npm run test:persistence`.
 
-## Escenarios
+## Inventario y trazabilidad de 90 escenarios
 
-- XT-E2E-01: navegación pública al login.
-- XT-E2E-02: protección de boletos sin sesión.
-- XT-E2E-03: rechazo de credenciales inválidas.
-- XT-E2E-04: filtrado de rutas por ciudad.
-- XT-E2E-05: elección de viaje y navegación a selector de asientos.
-- XT-E2E-06: filtro de destinos turísticos.
-- XT-E2E-07: recomendaciones con puntuación.
-- XT-E2E-08: filtro provincial de origen/destino y ruta resultante.
-- XT-E2E-09: exclusión de salidas inactivas/incompletas y propagación del horario al mapa y reserva.
-- XT-E2E-10: mensaje de error visible cuando falla la carga de rutas.
+| IDs | Capa | Casos |
+|---|---|---:|
+| 01–15 | SPA Chromium con contratos simulados (existentes) | 15 |
+| 16–60 | SPA Chromium con contratos simulados (ampliación) | 45 |
+| 61–64 | Backend/MongoDB aislados (existentes; incluye registro desde navegador) | 4 |
+| 65–90 | Integración HTTP con backend/MongoDB aislados (ampliación) | 26 |
+| | **Total** | **90** |
 
-La siguiente capa será integración contra un backend aislado, usando usuario y
-datos de prueba reiniciables para evitar modificar producción.
+Los títulos de los tests incluyen su identificador estable. Los archivos
+`tests/expanded-ui.spec.js` y `tests/persistence/expanded-persistence.spec.js`
+definen los casos nuevos. Para listar los casos sin ejecutarlos:
+
+```bash
+cd e2e
+npx playwright test --list
+npx playwright test --config=playwright.persistence.config.js --list
+```
+
+Para ejecutar ambas capas, instalar primero dependencias de frontend y backend:
+
+```bash
+cd frontend && npm ci
+cd ../backend && npm ci
+cd ../e2e && npm install
+npx playwright install chromium
+npm test
+npm run test:persistence
+```
+
+Los proveedores externos no se consideran validados por esta suite: PayPal
+se simula en el navegador; para holds reales el backend emplea el respaldo
+MongoDB local. No se prueban transacciones PayPal Sandbox, entrega de email,
+OAuth de Google ni dispositivos físicos de escaneo. Los tests de conflicto,
+autorización y validación contienen expectativas explícitas: si no se cumplen,
+deben registrarse como fallos, no omitirse ni relajarse. El escenario 90
+comprueba concurrencia y puede identificar una condición de carrera.
+
+La ejecución por push y PR conserva reportes HTML, JUnit, trazas, capturas de
+fallos y videos. Los resultados del run, no el número de escenarios escritos,
+constituyen evidencia para la sección 7.3 del Capstone.

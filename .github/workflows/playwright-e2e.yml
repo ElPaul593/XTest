@@ -1,5 +1,12 @@
 name: Playwright E2E - XTest
 on:
+  push:
+    branches: ['test/playwright-e2e-xtest']
+    paths:
+      - 'e2e/**'
+      - 'backend/**'
+      - 'frontend/**'
+      - '.github/workflows/playwright-e2e.yml'
   pull_request:
     paths:
       - 'e2e/**'
@@ -12,17 +19,22 @@ permissions:
 jobs:
   playwright:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: |
+            frontend/package-lock.json
+            backend/package-lock.json
       - name: Frontend dependencies
         run: npm ci
         working-directory: frontend
+      - name: Backend dependencies
+        run: npm ci
+        working-directory: backend
       - name: Playwright dependencies
         run: npm install
         working-directory: e2e
@@ -35,6 +47,7 @@ jobs:
         env:
           CI: 'true'
       - name: Run persistence E2E
+        if: always()
         run: npm run test:persistence
         working-directory: e2e
         env:
