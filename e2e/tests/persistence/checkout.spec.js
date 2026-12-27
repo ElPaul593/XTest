@@ -123,13 +123,13 @@ test('XT-E2E-108 | Ingresos, retiros y comisiones del reporte simulado de pasare
   expect(pasarela.movimientos).toHaveLength(2);
 });
 
-test('XT-E2E-116 | Reporte de reservas, ventas y destino por fecha de creación', async ({ api, admin, trip, traveler, db, page }) => {
+test('XT-E2E-116 | Reporte de reservas, ventas y destino por fecha de creación', async ({ api, admin, trip, traveler, db, page }, testInfo) => {
   const { orderId } = await checkout(api, trip, traveler);
   const { reservaId } = await capture(api, traveler, orderId);
   const payment = await db.collection('pagos').findOne({ orderId });
   expect(String(payment.reserva)).toBe(reservaId);
   // Aislar el día de compra del día de viaje y del reloj del runner.
-  const day = '2021-01-11';
+  const day = '2021-01-' + (11 + testInfo.retry * 2);
   await db.collection('reservas').updateOne({ _id: payment.reserva }, { $set: { createdAt: new Date(day + 'T13:00:00Z') } });
   const panel = async d => (await api('GET', '/stats/panel?from=' + d + '&to=' + d, admin)).data;
   const stats = await panel(day);

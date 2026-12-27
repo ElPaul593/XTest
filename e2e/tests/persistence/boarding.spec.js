@@ -59,6 +59,9 @@ test('XT-E2E-111 | Boleto inexistente y cancelado no cuentan como abordajes', as
   const { token } = await employee(api, admin, trip);
   const id = await reserve(api, traveler, trip);
   await verify(api, token, '000000000000000000000000', 404);
+  // No existe una operación de edición de asientos en reservas confirmadas.
+  await api('PUT', '/reservas/' + id, token, { seatNumbers: [3] }, 404);
+  expect((await api('GET', '/reservas/mine', traveler.token)).data[0].seatNumbers).toEqual([1, 2]);
   await api('DELETE', '/reservas/' + id, traveler.token);
   expect((await verify(api, token, id)).estado).toBe('CANCELADO');
   expect((await tripState(api, token, trip)).resumen).toMatchObject({ vendidos: 0, abordo: 0 });
@@ -81,27 +84,43 @@ test('XT-E2E-113 | QR del boleto leído con cámara virtual, decodificador real 
   const { data } = await api('GET', '/boletos/admin?q=' + traveler.pasaporte, admin);
   const ticket = data.find(t => t.id === id);
   expect(ticket.qr.boleto).toBe(id);
-  const image = await backend('qrcode').toDataURL(JSON.stringify(ticket.qr), { width: 220, margin: 4 });
-  await page.addInitScript(({ image, token, role }) => {
+  // El recorte del lector mide 240 px dentro de una vista de 320 px.
+  // Mantener módulos enteros y margen blanco. Se varía la distancia al lector
+  // para que una alineación desfavorable no se repita en todos los fotogramas.
+  const qr = backend('qrcode');
+  const payload = JSON.stringify({ ...ticket.qr, total: ticket.total });
+  const images = await Promise.all([0, 2, 4, 6].map(maskPattern =>
+    qr.toDataURL(payload, { scale: 7, margin: 4, maskPattern, errorCorrectionLevel: 'M' })
+  ));
+  await page.addInitScript(({ images, token, role }) => {
     localStorage.setItem('token', token);
     localStorage.setItem('role', role);
     navigator.mediaDevices.getUserMedia = async () => {
       const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = 320;
+      canvas.width = canvas.height = 640;
       const frame = canvas.getContext('2d');
-      const qr = new Image();
-      qr.src = image;
-      await qr.decode();
+      const frames = await Promise.all(images.map(async src => {
+        const code = new Image();
+        code.src = src;
+        await code.decode();
+        return code;
+      }));
+      frame.imageSmoothingEnabled = false;
+      let i = 0;
       const stream = canvas.captureStream(10);
       const timer = setInterval(() => {
         if (!stream.active) return clearInterval(timer);
         frame.fillStyle = 'white';
-        frame.fillRect(0, 0, 320, 320);
-        frame.drawImage(qr, 50, 50);
+        frame.fillRect(0, 0, 640, 640);
+        const code = frames[Math.floor(i / 6) % frames.length];
+        const size = [code.width, 400, 440][Math.floor(i / 2) % 3];
+        const offset = (640 - size) / 2;
+        frame.drawImage(code, offset, offset, size, size);
+        i += 1;
       }, 100);
       return stream;
     };
-  }, { image, token, role });
+  }, { images, token, role });
   const scans = [];
   page.on('request', req => { if (req.url().endsWith('/api/agente/verificar')) scans.push(req.postDataJSON()); });
   await page.goto('/agente');
@@ -110,7 +129,7 @@ test('XT-E2E-113 | QR del boleto leído con cámara virtual, decodificador real 
   await expect(page.getByRole('group', { name: 'Mapa de asientos' })).toBeVisible();
   await expect(page.getByRole('progressbar', { name: 'Pasajeros a bordo' })).toHaveAttribute('aria-valuenow', '100');
   expect(scans).toHaveLength(1);
-  expect(JSON.parse(scans[0].codigo).boleto).toBe(id);
+  expect(JSON.parse(scans[0].codigo)).toEqual(JSON.parse(payload));
   expect((await tripState(api, token, trip)).resumen.abordo).toBe(2);
 });
 

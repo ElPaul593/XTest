@@ -160,3 +160,41 @@ test('XT-E2E-130 | Acceso con identidad Google controlada desde login y registro
   const token = await page.evaluate(() => localStorage.getItem('token'));
   expect(await api('GET', '/users/me', token)).toMatchObject({ email, pasaporte: user.pasaporte });
 });
+
+test('XT-E2E-131 | Ranking provincial y global con preferencias opuestas y los mismos votos', async ({ api, traveler, admin }) => {
+  const user = { ...national(), preferencias: ['Museo'] };
+  const { data } = await api('POST', '/auth/register', null, user, 201);
+  const { token } = await api('POST', '/auth/login', null, { cedula: user.cedula, password: user.password });
+  await api('PUT', '/users/me', traveler.token, { preferencias: ['Parque'], pasaporte: 'CAMBIO123' });
+  expect((await api('GET', '/users/me', traveler.token)).pasaporte).toBe(traveler.pasaporte);
+  const ids = [];
+  for (const tipo of ['Museo', 'Parque']) {
+    const nombre = tipo + ' ' + randomUUID();
+    await api('POST', '/lugares-turisticos', admin, { nombre, ciudad: 'Ambato', direccion: 'Centro', tipo, precioEntrada: 2 }, 201);
+    const places = await api('GET', '/lugares-turisticos?ciudad=Ambato');
+    const referencia = places.find(p => p.nombre === nombre)._id;
+    ids.push(referencia);
+    await api('POST', '/calificaciones', token, { tipo: 'lugarTuristico', referencia, calificacion: 4, recomendacion: 'Recomendado' }, 201);
+  }
+  const ranking = async id => (await api('GET', '/recomendaciones?ciudad=Ambato&usuarioId=' + id))
+    .filter(place => ids.includes(place._id)).map(place => place.tipo);
+  expect(await ranking(data.id)).toEqual(['Museo', 'Parque']);
+  expect(await ranking(traveler.id)).toEqual(['Parque', 'Museo']);
+});
+
+test('XT-E2E-132 | La clasificación de hoteles refleja altas, cambios y eliminación de votos', async ({ api, admin, traveler }) => {
+  const nombre = 'Hotel ' + randomUUID();
+  await api('POST', '/hoteles', admin, { nombre, ciudad: 'Manta', direccion: 'Malecón', precioPromedio: 60 }, 201);
+  const referencia = (await api('GET', '/hoteles?ciudad=Manta')).find(h => h.nombre === nombre)._id;
+  const ranking = async () => (await api('GET', '/recomendaciones?ciudad=Manta&tipo=hotel&usuarioId=' + traveler.id))
+    .find(h => h._id === referencia);
+  expect(await ranking()).toBeUndefined();
+  const vote = await api('POST', '/calificaciones', traveler.token, {
+    referencia, tipo: 'hotel', calificacion: 3, recomendacion: 'Buen servicio'
+  }, 201);
+  expect(await ranking()).toMatchObject({ score: 3, totalCalificaciones: 1 });
+  await api('PUT', '/calificaciones/' + vote._id, traveler.token, { calificacion: 5, recomendacion: 'Excelente' });
+  expect(await ranking()).toMatchObject({ score: 5, totalCalificaciones: 1 });
+  await api('DELETE', '/calificaciones/' + vote._id, traveler.token);
+  expect(await ranking()).toBeUndefined();
+});
