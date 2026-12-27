@@ -123,7 +123,7 @@ test('XT-E2E-108 | Ingresos, retiros y comisiones del reporte simulado de pasare
   expect(pasarela.movimientos).toHaveLength(2);
 });
 
-test('XT-E2E-116 | Reporte de reservas, ventas y destino por fecha de creación', async ({ api, admin, trip, traveler, db }) => {
+test('XT-E2E-116 | Reporte de reservas, ventas y destino por fecha de creación', async ({ api, admin, trip, traveler, db, page }) => {
   const { orderId } = await checkout(api, trip, traveler);
   const { reservaId } = await capture(api, traveler, orderId);
   const payment = await db.collection('pagos').findOne({ orderId });
@@ -137,13 +137,31 @@ test('XT-E2E-116 | Reporte de reservas, ventas y destino por fecha de creación'
   expect(stats.porRuta).toMatchObject([{ id: trip._id, asientos: 2, ingresos: 28.5 }]);
   expect(stats.porDestino).toMatchObject([{ ciudad: trip.to, asientos: 2, ingresos: 28.5 }]);
   expect((await panel('2021-01-12')).general.totalReservas).toBe(0);
+  await page.addInitScript(token => localStorage.setItem('token', token), admin);
+  await page.goto('/admin');
+  await page.getByRole('button', { name: 'Estadísticas', exact: true }).click();
+  await expect(page.getByText('Rutas más usadas', { exact: true })).toBeVisible();
+  await page.locator('#stats-desde').fill(day);
+  await expect(page.locator('.admin-stats__cuerpo:not(.is-cargando)')).toBeVisible();
+  await page.locator('#stats-hasta').fill(day);
+  const destination = page.locator('.viz-card').filter({ hasText: 'Destinos favoritos' });
+  await expect(destination.locator('.viz-hbar__fila')).toHaveCount(1);
+  await expect(destination.locator('.viz-hbar__fila')).toContainText(trip.to);
+  await expect(destination.locator('.viz-hbar__fila')).toHaveAttribute('title', /: 2$/);
+  const monthly = page.locator('.viz-card').filter({ hasText: 'Reservas por mes' });
+  await monthly.getByRole('button', { name: 'Ver tabla' }).click();
+  await expect(monthly.locator('tbody td')).toHaveText('1');
+  await page.getByRole('button', { name: 'Ingresos', exact: true }).click();
+  await expect(page.locator('.viz-card--ancha .viz-hbar__fila')).toHaveAttribute('title', /28[,.]50/);
 });
 
 for (const outcome of ['aprobada', 'cancelada']) {
-  test('XT-E2E-' + (outcome === 'aprobada' ? 117 : 118) + ' | Reserva rápida con orden local ' + outcome, async ({ api, page, trip, traveler }) => {
+  test('XT-E2E-' + (outcome === 'aprobada' ? 117 : 118) + ' | Reserva rápida con orden local ' + outcome, async ({ api, db, page, trip, traveler }) => {
     await page.addInitScript(token => localStorage.setItem('token', token), traveler.token);
+    let orderId;
     await page.route('https://paypal.test/**', async route => {
       const id = new URL(route.request().url()).searchParams.get('token');
+      orderId = id;
       const back = new URL('/seat-booking', 'http://127.0.0.1:5174');
       back.search = new URLSearchParams({ orden: id, estado: outcome }).toString();
       await route.fulfill({ status: 302, headers: { location: back.href }, body: '' });
@@ -155,12 +173,12 @@ for (const outcome of ['aprobada', 'cancelada']) {
     await page.getByRole('button', { name: 'Ver asientos disponibles' }).click();
     for (const n of [1, 2]) await page.getByRole('button', { name: new RegExp('^Asiento ' + n + ',') }).click();
     await expect(page.locator('.pricing-total')).toContainText(/28[,.]50/);
-    const response = page.waitForResponse(r => r.url().endsWith('/pagos/crear-orden'));
     await page.getByRole('button', { name: /Pagar.*con PayPal/ }).click();
-    const order = await (await response).json();
-    expect(order.cobro).toEqual({ valor: '28.50', moneda: 'USD' });
     const approved = outcome === 'aprobada';
     await expect(page.getByRole('heading', { name: approved ? '¡Pago confirmado!' : 'Pago cancelado' })).toBeVisible();
+    expect(orderId).toBeTruthy();
+    const payment = await db.collection('pagos').findOne({ orderId });
+    expect(payment).toMatchObject({ moneda: 'USD', total: 28.50, estado: approved ? 'PAGADO' : 'CREADA' });
     expect(await mine(api, traveler)).toHaveLength(approved ? 1 : 0);
     if (approved) {
       await page.goto('/dashboard');

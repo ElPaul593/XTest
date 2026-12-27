@@ -120,3 +120,43 @@ test('XT-E2E-99 | Recomendaciones por provincia con destino y preferencia persis
   const foreign = await api('GET', path + traveler.id, traveler.token, undefined, 400);
   expect(foreign.error).toMatch(/provincia/);
 });
+
+test('XT-E2E-130 | Acceso con identidad Google controlada desde login y registro', async ({ page, db, api }) => {
+  const user = newUser();
+  const credential = randomUUID();
+  const { nombre, apellido, email } = user;
+  await db.collection('e2e_google').insertOne({ credential, nombre, apellido, email, googleId: randomUUID() });
+  await page.route('**/api/auth/google/config', route => route.fulfill({ json: { habilitado: true, clientId: 'google-e2e' } }));
+  await page.addInitScript(credential => {
+    let callback;
+    window.google = { accounts: { id: {
+      initialize: options => { callback = options.callback; },
+      renderButton: element => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = 'Identidad Google E2E';
+        button.onclick = () => callback({ credential });
+        element.replaceChildren(button);
+      }
+    } } };
+  }, credential);
+  const signIn = async () => {
+    await page.goto('/login');
+    await page.getByRole('button', { name: 'Identidad Google E2E' }).click();
+  };
+  await signIn();
+  await expect(page).toHaveURL(/\/register$/);
+  await expect(page.locator('#email')).toHaveValue(email);
+  await expect(page.locator('#nombre')).toHaveValue(nombre);
+  await page.getByRole('button', { name: 'Extranjeros' }).click();
+  await page.locator('#pasaporte').fill(user.pasaporte);
+  await page.locator('#paisOrigen').selectOption(user.paisOrigen);
+  await page.locator('#telefono').fill(user.telefono);
+  await page.locator('#password').fill(user.password);
+  await page.getByRole('button', { name: 'Crear cuenta' }).click();
+  await expect(page.getByRole('status')).toContainText('Usuario registrado con éxito');
+  await signIn();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  const token = await page.evaluate(() => localStorage.getItem('token'));
+  expect(await api('GET', '/users/me', token)).toMatchObject({ email, pasaporte: user.pasaporte });
+});

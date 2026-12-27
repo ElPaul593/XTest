@@ -37,6 +37,7 @@ test('XT-E2E-121 | Bloqueos propios sin duplicados, temporizador y asiento ajeno
   const expiresAt = new Date(Date.now() + 120000).toISOString();
   const own = { asiento: 1, userId: USER._id, rutaId: RID, fecha: DATE, expiresAt, holdId: 'hold1' };
   await openSeats(page, { handlers: {
+    'GET /asientos/disponibles': () => json({ ok: true, total: 40, available: Array.from({ length: 38 }, (_, i) => i + 3) }),
     'GET /asientos/holds': () => json({ ok: true, holds: [own, own, { ...own, asiento: 2, userId: 'otro', holdId: 'hold2' }] })
   } });
   await expect(seat(page, 2)).toBeDisabled();
