@@ -54,12 +54,27 @@ export async function loginAsAdmin(request) {
 
 export async function createRoute(request, token, suffix = randomUUID()) {
   const name = `Ruta E2E ${suffix}`;
+  // Main impone unicidad por origen y destino, no solo por nombre.
+  // Un viaje con historial no puede eliminarse; elige un par disponible.
+  // La suite de persistencia usa un único worker para evitar carreras aquí.
+  const catalogResponse = await request.get(`${API_URL}/rutas/ciudades`);
+  const routesResponse = await request.get(`${API_URL}/rutas`);
+  if (!catalogResponse.ok() || !routesResponse.ok()) {
+    throw new Error('No se pudo consultar el catálogo de rutas para aislar el escenario E2E.');
+  }
+  const cities = await catalogResponse.json();
+  const existing = await routesResponse.json();
+  const used = new Set(existing.map(r => JSON.stringify([r.from,r.to])));
+  const pair = cities.flatMap(from => cities.filter(to => to !== from).map(to => [from,to]))
+    .find(candidate => !(candidate[0]==='Quito' && candidate[1]==='Guayaquil') && !used.has(JSON.stringify(candidate)));
+  if (!pair) throw new Error('No hay pares de ciudades disponibles para crear un viaje de prueba.');
+  const [from,to] = pair;
   const response = await request.post(`${API_URL}/rutas`, {
     headers: { Authorization: `Bearer ${token}` },
     data: {
       name,
-      from: 'Cuenca',
-      to: 'Quito',
+      from,
+      to,
       price: 15,
       duration: 8,
       horaSalida: '08:00',

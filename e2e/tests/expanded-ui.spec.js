@@ -276,9 +276,20 @@ scenario(54,'administrador consulta boletos cancelados',async({page})=>{
   const api=await openAdmin(page,'Boletos',{'GET /boletos/admin':()=>json(respuesta)});
   await click(page,'Cancelados'); await seen(api,'/boletos/admin','GET',c=>c.query.estado==='CANCELADO');
 });
-scenario(55,'verificador: asignar ruta al formulario de creación',async({page})=>{
-  await openAdmin(page,'Verificadores'); await page.getByPlaceholder('Buscar ruta para asignar (p. ej. Quito)').fill('Quito');
-  await page.getByRole('button',{name:'Quito → Guayaquil'}).click(); await expect(page.getByRole('button',{name:'Quitar Quito a Guayaquil'})).toBeVisible();
+scenario(55,'administrador crea un verificador con ruta asignada',async({page})=>{
+  const api=await openAdmin(page,'Verificadores',{'POST /users':()=>json({_id:'verificador-e2e',role:'VERIFICADOR'},201)});
+  await page.getByLabel('Cédula',{exact:true}).fill('0102030405');
+  await page.getByLabel('Nombre',{exact:true}).fill('María');
+  await page.getByLabel('Apellido',{exact:true}).fill('Vera');
+  await page.getByLabel('Correo',{exact:true}).fill('maria@example.com');
+  await page.getByLabel('Teléfono',{exact:true}).fill('0912345678');
+  await page.locator('input[autocomplete="new-password"]').fill('clave-e2e-segura');
+  await page.getByPlaceholder('Buscar ruta para asignar (p. ej. Quito)').fill('Quito');
+  await page.getByRole('button',{name:'Quito → Guayaquil'}).click();
+  await expect(page.getByRole('button',{name:'Quitar Quito a Guayaquil'})).toBeVisible();
+  await click(page,'Crear verificador');
+  await seen(api,'/users','POST',c=>c.body.role==='VERIFICADOR'&&c.body.assignedRutas.includes(RID));
+  await expect(page.getByText('Verificador creado',{exact:true})).toBeVisible();
 });
 scenario(56,'estadísticas cambian la métrica a ingresos',async({page})=>{
   await openAdmin(page,'Estadísticas',{'GET /stats/panel':()=>json(stats)});
