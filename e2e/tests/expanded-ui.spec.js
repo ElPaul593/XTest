@@ -134,6 +134,8 @@ scenario(35,'asiento vendido no admite selección',async({page})=>{
   await expect(seat(page,3)).toBeDisabled(); await expect(seat(page,3)).toHaveAccessibleName(/vendido/);
 });
 scenario(36,'límite de 10 asientos bloquea el undécimo',async({page})=>{
+  // Viewport alto para que el carrito fijo no tape filas del bus durante esta comprobación del límite.
+  await page.setViewportSize({width:1600,height:1100});
   await openSeats(page); await choose(page,10); await seat(page,11).click();
   await expect(page.locator('.seat-chip')).toHaveCount(10); await expect(page.getByRole('alert')).toContainText('Máximo 10 asientos');
 });
@@ -273,8 +275,9 @@ scenario(53,'administrador abre QR de boleto',async({page})=>{
   await expect(page.getByRole('dialog',{name:'Tu boleto'})).toBeVisible();
 });
 scenario(54,'administrador consulta boletos cancelados',async({page})=>{
-  const api=await openAdmin(page,'Boletos',{'GET /boletos/admin':()=>json(respuesta)});
-  await click(page,'Cancelados'); await seen(api,'/boletos/admin','GET',c=>c.query.estado==='CANCELADO');
+  const api=await openAdmin(page,'Boletos',{'GET /boletos/admin':({query})=>json(query.estado==='cancelado'?{...respuesta,data:[],pagination:{page:1,totalPages:1,total:0}}:respuesta)});
+  await click(page,'Cancelados'); await seen(api,'/boletos/admin','GET',c=>c.query.estado==='cancelado');
+  await expect(page.getByText('Ningún boleto coincide con los filtros.')).toBeVisible();
 });
 scenario(55,'administrador crea un verificador con ruta asignada',async({page})=>{
   const api=await openAdmin(page,'Verificadores',{'POST /users':()=>json({_id:'verificador-e2e',role:'VERIFICADOR'},201)});
