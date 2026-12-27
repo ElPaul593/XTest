@@ -64,3 +64,29 @@ jobs:
             e2e/test-results-persistence
             e2e/test-results/persistence-results.xml
           retention-days: 14
+  compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npm install
+        working-directory: e2e
+      - run: npx playwright install --with-deps chromium firefox webkit
+        working-directory: e2e
+      - run: npm run test:compat
+        working-directory: e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xtest-compatibility
+          path: |
+            e2e/playwright-compat-report
+            e2e/test-results-compat
+          retention-days: 14

@@ -44,7 +44,7 @@ export async function setup(page, { role='user', handlers={}, ...options } = {})
     'GET /hoteles': () => json([HOTEL]),
     'GET /asientos/disponibles': () => json({ok:true,total:40,available:Array.from({length:40},(_,i)=>i+1)}),
     'POST /pricing/calcular-precio': ({body}) => {
-      const cantidad=Number(body.cantidad||1), porcentajeDescuento=({2:5,3:7,4:10})[cantidad]||(cantidad>=5?20:0);
+      const cantidad=Number(body.cantidad||1), porcentajeDescuento=({2:5,3:7,4:10})[cantidad]||(cantidad>=5?10:0);
       const subtotal=cantidad*15, montoDescuento=Math.round(subtotal*porcentajeDescuento)/100;
       return json({ok:true,cantidad,precioUnitario:15,subtotal,porcentajeDescuento,montoDescuento,total:subtotal-montoDescuento});
     },
