@@ -32,9 +32,6 @@ jobs:
       - name: Frontend dependencies
         run: npm ci
         working-directory: frontend
-      - name: Backend dependencies
-        run: npm ci
-        working-directory: backend
       - name: Playwright dependencies
         run: npm install
         working-directory: e2e
@@ -46,12 +43,6 @@ jobs:
         working-directory: e2e
         env:
           CI: 'true'
-      - name: Run persistence E2E
-        if: always()
-        run: npm run test:persistence
-        working-directory: e2e
-        env:
-          CI: 'true'
       - name: Collect reports and videos
         if: always()
         uses: actions/upload-artifact@v4
@@ -60,6 +51,42 @@ jobs:
           path: |
             e2e/playwright-report
             e2e/test-results
+          retention-days: 14
+  persistence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            backend/package-lock.json
+      - name: Frontend dependencies
+        run: npm ci
+        working-directory: frontend
+      - name: Backend dependencies
+        run: npm ci
+        working-directory: backend
+      - name: Playwright dependencies
+        run: npm install
+        working-directory: e2e
+      - name: Chromium
+        run: npx playwright install --with-deps chromium
+        working-directory: e2e
+      - name: Run persistence E2E
+        run: npm run test:persistence
+        working-directory: e2e
+        env:
+          CI: 'true'
+      - name: Collect reports and videos
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xtest-persistence
+          path: |
             e2e/playwright-persistence-report
             e2e/test-results-persistence
             e2e/test-results/persistence-results.xml

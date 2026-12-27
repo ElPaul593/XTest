@@ -122,3 +122,50 @@ test('XT-E2E-108 | Ingresos, retiros y comisiones del reporte simulado de pasare
   expect(pasarela).toMatchObject({ modo: 'simulado', ingresos: 30, retiros: 10, comisiones: 1.25, egresos: 11.25 });
   expect(pasarela.movimientos).toHaveLength(2);
 });
+
+test('XT-E2E-116 | Reporte de reservas, ventas y destino por fecha de creación', async ({ api, admin, trip, traveler, db }) => {
+  const { orderId } = await checkout(api, trip, traveler);
+  const { reservaId } = await capture(api, traveler, orderId);
+  const payment = await db.collection('pagos').findOne({ orderId });
+  expect(String(payment.reserva)).toBe(reservaId);
+  // Aislar el día de compra del día de viaje y del reloj del runner.
+  const day = '2021-01-11';
+  await db.collection('reservas').updateOne({ _id: payment.reserva }, { $set: { createdAt: new Date(day + 'T13:00:00Z') } });
+  const panel = async d => (await api('GET', '/stats/panel?from=' + d + '&to=' + d, admin)).data;
+  const stats = await panel(day);
+  expect(stats.general).toMatchObject({ totalReservas: 1, asientosVendidos: 2, ingresos: 28.5, ahorroClientes: 1.5 });
+  expect(stats.porRuta).toMatchObject([{ id: trip._id, asientos: 2, ingresos: 28.5 }]);
+  expect(stats.porDestino).toMatchObject([{ ciudad: trip.to, asientos: 2, ingresos: 28.5 }]);
+  expect((await panel('2021-01-12')).general.totalReservas).toBe(0);
+});
+
+for (const outcome of ['aprobada', 'cancelada']) {
+  test('XT-E2E-' + (outcome === 'aprobada' ? 117 : 118) + ' | Reserva rápida con orden local ' + outcome, async ({ api, page, trip, traveler }) => {
+    await page.addInitScript(token => localStorage.setItem('token', token), traveler.token);
+    await page.route('https://paypal.test/**', async route => {
+      const id = new URL(route.request().url()).searchParams.get('token');
+      const back = new URL('/seat-booking', 'http://127.0.0.1:5174');
+      back.search = new URLSearchParams({ orden: id, estado: outcome }).toString();
+      await route.fulfill({ status: 302, headers: { location: back.href }, body: '' });
+    });
+    await page.goto('/dashboard');
+    await page.getByRole('button', { name: /Reserva rápida/ }).click();
+    await page.getByLabel('Ruta', { exact: true }).selectOption(trip._id);
+    await page.getByLabel('Salida disponible').selectOption(date);
+    await page.getByRole('button', { name: 'Ver asientos disponibles' }).click();
+    for (const n of [1, 2]) await page.getByRole('button', { name: new RegExp('^Asiento ' + n + ',') }).click();
+    await expect(page.locator('.pricing-total')).toContainText(/28[,.]50/);
+    const response = page.waitForResponse(r => r.url().endsWith('/pagos/crear-orden'));
+    await page.getByRole('button', { name: /Pagar.*con PayPal/ }).click();
+    const order = await (await response).json();
+    expect(order.cobro).toEqual({ valor: '28.50', moneda: 'USD' });
+    const approved = outcome === 'aprobada';
+    await expect(page.getByRole('heading', { name: approved ? '¡Pago confirmado!' : 'Pago cancelado' })).toBeVisible();
+    expect(await mine(api, traveler)).toHaveLength(approved ? 1 : 0);
+    if (approved) {
+      await page.goto('/dashboard');
+      await page.getByRole('button', { name: 'Ver QR' }).click();
+      await expect(page.getByRole('dialog', { name: 'Tu boleto' })).toBeVisible();
+    }
+  });
+}

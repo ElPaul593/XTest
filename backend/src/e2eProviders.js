@@ -32,7 +32,7 @@ module.exports = async function startProviders(uri) {
       const route = await require('./models/rutaModel').findById(rutaId);
       const pricing = calcularPrecioLocal(holds.length, route.price);
       const orderId = randomUUID();
-      const order = { orderId, rutaId, fecha, pricing, asientos: holds.map(h => h.asiento),
+      const order = { orderId, approvalUrl: 'https://paypal.test/checkout?token=' + orderId, rutaId, fecha, pricing, asientos: holds.map(h => h.asiento),
         cobro: { moneda: 'USD', valor: pricing.total.toFixed(2) } };
       orders.set(orderId, { order, userId, captureId: randomUUID() });
       return res.json(order);
