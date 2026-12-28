@@ -28,15 +28,23 @@ test('XT-COMP-02 | Agregar y quitar un asiento sin duplicar el carrito', async (
 for (const [id, outcome] of [['03', 'aprobada'], ['04', 'cancelada']]) {
   test('XT-COMP-' + id + ' | Compra ' + outcome + ' con pasarela simulada', async ({ page, baseURL }) => {
     const api = await openSeats(page, { enablePaymentFlow: true });
+    const action = outcome === 'aprobada' ? 'Aprobar pago' : 'Cancelar pago';
     await page.route('https://paypal.test/**', async route => {
       const back = new URL('/seat-booking', baseURL);
       back.searchParams.set('orden', new URL(route.request().url()).searchParams.get('token'));
       back.searchParams.set('estado', outcome);
-      await route.fulfill({ status: 302, headers: { location: back.href }, body: '' });
+      // WebKit no admite respuestas 302 generadas mediante route.fulfill.
+      await route.fulfill({
+        contentType: 'text/html',
+        body: `<meta name="viewport" content="width=device-width, initial-scale=1">
+          <h1>Pasarela de prueba</h1><a href="${back.href.replaceAll('&', '&amp;')}">${action}</a>`
+      });
     });
     await seat(page, 1).click();
     await expect(page.locator('.pricing-total')).toContainText(/15[,.]00/);
     await page.getByRole('button', { name: /Pagar.*con PayPal/ }).click();
+    await expect(page).toHaveURL('https://paypal.test/checkout?token=ORDER-E2E');
+    await page.getByRole('link', { name: action }).click();
     const approved = outcome === 'aprobada';
     await expect(page.getByRole('heading', { name: approved ? '¡Pago confirmado!' : 'Pago cancelado' })).toBeVisible();
     const posts = path => api.baseCalls.filter(c => c.method === 'POST' && c.path === path).map(c => c.body);

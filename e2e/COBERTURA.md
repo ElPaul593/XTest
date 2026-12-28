@@ -31,7 +31,7 @@ La columna de pruebas usa la numeración XT-E2E, salvo COMP, que corresponde a X
 | 22 | Sin resultados o sin mapa | 10, 119, 120 | Error de consulta y alternativa sin mapa |
 | **4** | **Asientos y concurrencia** | | |
 | 23 | Seleccionar y quitar | 33, 34 | Varios asientos |
-| 24 | Vendidos y bloqueados | 35, 86, 87, 121, 133, 134 | Estado visual y disponibilidad |
+| 24 | Vendidos y bloqueados | 35, 86, 87, 121, 133, 134 | Rechazo de reventa con HTTP 409 y asiento vendido tras vencer el bloqueo local |
 | 25 | Bloqueo temporal | 87, 101, 121, 133 | Vencimiento y cuenta regresiva |
 | 26 | Liberación | 88, 101, 133 | Manual y por vencimiento inducido |
 | 27 | Usuarios simultáneos | 90, 133, 134 | Peticiones concurrentes y dos sesiones de navegador con recarga del mapa |

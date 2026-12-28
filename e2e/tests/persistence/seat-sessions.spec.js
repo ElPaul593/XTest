@@ -56,7 +56,7 @@ test('XT-E2E-133 | Un pasajero libera el bloqueo y el otro puede adquirirlo', as
 });
 
 test('XT-E2E-134 | El asiento comprado queda vendido y solo el titular recibe la reserva', async ({
-  page, passengers, api, traveler, baseURL
+  page, passengers, api, traveler, baseURL, db, trip
 }) => {
   const { second, other } = passengers;
   await page.route('https://paypal.test/**', async route => {
@@ -67,6 +67,20 @@ test('XT-E2E-134 | El asiento comprado queda vendido y solo el titular recibe la
   });
   await pay(page);
   await expect(page.getByRole('heading', { name: '¡Pago confirmado!' })).toBeVisible();
+  await second.reload();
+  await expect(seat(second, 1)).toBeDisabled();
+  const key = { rutaId: trip._id, fecha: date };
+  const retry = await api('POST', '/asientos/reservar', other.token,
+    { ...key, userId: other.id, asientos: [1] }, 409);
+  expect(retry.error).toMatch(/ya fue vendido/);
+
+  // Con el respaldo local, el bloqueo puede seguir visible tras la captura.
+  // Agotar su plazo sin tocar la reserva para aislar el efecto de la venta.
+  await db.collection('holds').updateOne({ ...key, asiento: 1, userId: traveler.id },
+    { $set: { expiresAt: new Date(0) } });
+  const query = '?' + new URLSearchParams(key);
+  expect((await api('GET', '/asientos/holds' + query)).holds).toEqual([]);
+  expect((await api('GET', '/asientos/disponibles' + query)).available).not.toContain(1);
   await second.reload();
   await expect(seat(second, 1)).toHaveAccessibleName(/vendido/);
   await expect(seat(second, 1)).toBeDisabled();
