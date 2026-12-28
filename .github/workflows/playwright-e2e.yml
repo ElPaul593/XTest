@@ -1,0 +1,119 @@
+name: Playwright E2E - XTest
+on:
+  push:
+    branches: ['test/playwright-e2e-xtest']
+    paths:
+      - 'e2e/**'
+      - 'backend/**'
+      - 'frontend/**'
+      - '.github/workflows/playwright-e2e.yml'
+  pull_request:
+    paths:
+      - 'e2e/**'
+      - 'frontend/**'
+      - 'backend/**'
+      - '.github/workflows/playwright-e2e.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  playwright:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            backend/package-lock.json
+      - name: Frontend dependencies
+        run: npm ci
+        working-directory: frontend
+      - name: Playwright dependencies
+        run: npm install
+        working-directory: e2e
+      - name: Chromium
+        run: npx playwright install --with-deps chromium
+        working-directory: e2e
+      - name: Run XTest E2E
+        run: npm test
+        working-directory: e2e
+        env:
+          CI: 'true'
+      - name: Collect reports and videos
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xtest-playwright-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 14
+  persistence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            backend/package-lock.json
+      - name: Frontend dependencies
+        run: npm ci
+        working-directory: frontend
+      - name: Backend dependencies
+        run: npm ci
+        working-directory: backend
+      - name: Playwright dependencies
+        run: npm install
+        working-directory: e2e
+      - name: Chromium
+        run: npx playwright install --with-deps chromium
+        working-directory: e2e
+      - name: Run persistence E2E
+        run: npm run test:persistence
+        working-directory: e2e
+        env:
+          CI: 'true'
+      - name: Collect reports and videos
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xtest-persistence
+          path: |
+            e2e/playwright-persistence-report
+            e2e/test-results-persistence
+            e2e/test-results/persistence-results.xml
+          retention-days: 14
+  compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npm install
+        working-directory: e2e
+      - run: npx playwright install --with-deps chromium firefox webkit
+        working-directory: e2e
+      - run: npm run test:compat
+        working-directory: e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xtest-compatibility
+          path: |
+            e2e/playwright-compat-report
+            e2e/test-results-compat
+          retention-days: 14
