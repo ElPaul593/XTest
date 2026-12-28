@@ -5,11 +5,11 @@ El plan de pruebas abarca [93 criterios repartidos en 13 grupos](COBERTURA.md). 
 | Ejecución | Identificadores | Casos por configuración | Configuraciones | Ejecuciones previstas |
 |---|---|---:|---:|---:|
 | Interfaz con API simulada | XT-E2E-01 a 60 y 119 a 124 | 66 | 1 | 66 |
-| Integración con backend y MongoDB efímero | XT-E2E-61 a 118 y 125 a 132 | 66 | 1 | 66 |
-| Compatibilidad con API simulada | XT-COMP-01 y 02 | 2 | 4 | 8 |
-| Total | | **134** | | **140** |
+| Integración con backend y MongoDB efímero | XT-E2E-61 a 118 y 125 a 134 | 68 | 1 | 68 |
+| Compatibilidad con API simulada | XT-COMP-01 a 05 | 5 | 4 | 20 |
+| Total | | **139** | | **154** |
 
-La suite de integración combina peticiones HTTP directas y recorridos completos desde Chromium. En compatibilidad se repiten dos recorridos en Firefox, WebKit, Pixel 5 emulado con Chromium e iPhone 13 emulado con WebKit. El porcentaje de aprobación de una ejecución se calcula sobre los casos ejecutados. La cobertura de código requiere una medición independiente.
+La suite de integración combina peticiones HTTP directas y recorridos completos desde Chromium. En compatibilidad se repiten cinco recorridos en Firefox, WebKit, Pixel 5 emulado con Chromium e iPhone 13 emulado con WebKit. El porcentaje de aprobación de una ejecución se calcula sobre los casos ejecutados. La cobertura de código requiere una medición independiente.
 
 ## Ejecución local
 
@@ -27,7 +27,7 @@ npm run test:compat
 
 Para enumerar los casos sin ejecutarlos se añade `-- --list` al comando de cada suite. Para reproducir un caso concreto desde `e2e/` se puede ejecutar `npm run test:persistence -- --grep XT-E2E-113 --headed`. Siguen disponibles `npm run test:headed`, `npm run test:ui`, `npm run test:demo` y `npm run report` para la interfaz.
 
-Las suites de interfaz y compatibilidad comparten el puerto 5173 y se ejecutan por separado. Persistencia inicia Vite en 5174 y Express en 5001. MongoMemoryServer descarga el binario de MongoDB la primera vez y crea una base local desechable llamada `culturaltrip_e2e`. No se requieren credenciales, Docker, Atlas ni una base permanente. El proceso usa un único trabajador para aislar las altas de rutas. La prueba 90 lanza solicitudes simultáneas dentro del mismo caso.
+Las suites de interfaz y compatibilidad comparten el puerto 5173 y se ejecutan por separado. Persistencia inicia Vite en 5174 y Express en 5001. MongoMemoryServer descarga el binario de MongoDB la primera vez y crea una base local desechable llamada `culturaltrip_e2e`. No se requieren credenciales, Docker, Atlas ni una base permanente. El proceso usa un único trabajador para aislar las altas de rutas. La prueba 90 lanza solicitudes simultáneas dentro del mismo caso. Los casos 133 y 134 usan dos sesiones independientes de Chromium. En el 133 se interrumpe la creación de la orden para comprobar la liberación del bloqueo. En el 134 se completa la compra con la pasarela local. La segunda sesión consulta el mapa tras recargar la página.
 
 ## Alcance de la integración
 

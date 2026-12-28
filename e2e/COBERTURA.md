@@ -31,10 +31,10 @@ La columna de pruebas usa la numeración XT-E2E, salvo COMP, que corresponde a X
 | 22 | Sin resultados o sin mapa | 10, 119, 120 | Error de consulta y alternativa sin mapa |
 | **4** | **Asientos y concurrencia** | | |
 | 23 | Seleccionar y quitar | 33, 34 | Varios asientos |
-| 24 | Vendidos y bloqueados | 35, 86, 87, 121 | Estado visual y disponibilidad |
-| 25 | Bloqueo temporal | 87, 101, 121 | Vencimiento y cuenta regresiva |
-| 26 | Liberación | 88, 101 | Manual y por vencimiento inducido |
-| 27 | Usuarios simultáneos | 90 | Disputa de un asiento en una salida |
+| 24 | Vendidos y bloqueados | 35, 86, 87, 121, 133, 134 | Estado visual y disponibilidad |
+| 25 | Bloqueo temporal | 87, 101, 121, 133 | Vencimiento y cuenta regresiva |
+| 26 | Liberación | 88, 101, 133 | Manual y por vencimiento inducido |
+| 27 | Usuarios simultáneos | 90, 133, 134 | Peticiones concurrentes y dos sesiones de navegador con recarga del mapa |
 | 28 | Aislamiento | 102 | Misma numeración en fechas y rutas distintas |
 | 29 | Duplicación | 105, 121, COMP-02 | Carrito y orden |
 | 30 | Máximo de diez | 36, 89 | Interfaz a 1600 × 1100 y API |
@@ -44,18 +44,18 @@ La columna de pruebas usa la numeración XT-E2E, salvo COMP, que corresponde a X
 | 33 | Precio decimal | 100, 127 | Edición y cálculo en centavos |
 | 34 | Descuentos | 38, 100 | 5 % con dos, 7 % con tres, 10 % con cuatro a seis en el respaldo local |
 | 35 | Importe del carrito y de la orden | 103, 117, 118 | USD 28,50 por dos asientos, proveedor simulado |
-| 36 | Compra aprobada | 15, 103, 117 | Checkout local, reserva y PDF |
-| 37 | Pago cancelado | 40, 118 | Sin captura ni reserva |
+| 36 | Compra aprobada | 15, 103, 117, 134, COMP-03 | Checkout local, reserva y PDF |
+| 37 | Pago cancelado | 40, 118, COMP-04 | Sin captura ni reserva |
 | 38 | Fallos de creación y captura | 39, 41, 42, 105, 122 | Mensajes y estado persistido |
 | 39 | Captura repetida | 103 | Reintento secuencial, una reserva y un correo |
 | 40 | Orden ajena | 104 | Rechazo y posterior captura por su titular |
 | **6** | **Reservas y boletos** | | |
-| 41 | Mis reservas tras la compra | 103, 117 | Titular, listado y QR |
+| 41 | Mis reservas tras la compra | 103, 117, 134 | Titular, listado y QR |
 | 42 | Reserva rápida | 117, 118 | Recorrido desde el panel del viajero |
 | 43 | Intervalo de fechas | 43, 85 | Vista y consulta a MongoDB |
-| 44 | Detalle y QR | 44, 117 | Diálogo del boleto confirmado |
+| 44 | Detalle y QR | 44, 117, COMP-05 | Diálogo del boleto confirmado |
 | 45 | Reenvío | 45, 103 | Destinatario y adjunto |
-| 46 | Confirmación de cancelación | 46, 47 | Confirmar o conservar |
+| 46 | Confirmación de cancelación | 46, 47, COMP-05 | Confirmar o conservar |
 | 47 | Disponibilidad e historial | 62, 86 | Estado cancelado y asiento libre |
 | 48 | Reserva de otro titular | 83, 84, 111 | Cancelación y reenvío denegados. No existe PUT de edición |
 | **7** | **Turismo** | | |
@@ -107,10 +107,10 @@ La columna de pruebas usa la numeración XT-E2E, salvo COMP, que corresponde a X
 | **13** | **Permisos y compatibilidad** | | |
 | 89 | Cuatro roles | 18, 19, 67, 76, 109 | Viajero, administrador, agente y verificador |
 | 90 | Sesión inválida o vencida | 69, 115 | Token inválido, expirado y cuenta bloqueada |
-| 91 | Aislamiento de titulares | 82–84, 87, 104 | Calificación, reserva, bloqueo y cobro |
-| 92 | Navegadores adicionales | COMP-01, COMP-02 | Firefox y WebKit de escritorio |
-| 93 | Tamaño móvil | COMP-01, COMP-02 | Acceso, listado y carrito en dos perfiles emulados |
+| 91 | Aislamiento de titulares | 82–84, 87, 104, 133, 134 | Calificación, reserva, bloqueo y cobro |
+| 92 | Navegadores adicionales | COMP-01 a COMP-05 | Firefox y WebKit de escritorio |
+| 93 | Tamaño móvil | COMP-01 a COMP-05 | Acceso, reservas, carrito, compra aprobada o cancelada, QR y cancelación de la reserva en dos perfiles emulados |
 
 ## Límites de interpretación
 
-Los 93 puntos se refieren a criterios funcionales y de compatibilidad. No equivalen a 93 pruebas de navegador independientes. El criterio 19 corresponde al proceso de compra. El 48 no implica que se pueda cambiar el asiento de una reserva confirmada. El 79 documenta un aviso y no demuestra que se impida abordar. La compatibilidad se limita a dos flujos. La [guía de ejecución](README.md) identifica los proveedores simulados y la evidencia disponible.
+Los 93 puntos se refieren a criterios funcionales y de compatibilidad. No equivalen a 93 pruebas de navegador independientes. El criterio 19 corresponde al proceso de compra. El 48 no implica que se pueda cambiar el asiento de una reserva confirmada. El 79 documenta un aviso y no demuestra que se impida abordar. La compatibilidad se limita a cinco flujos con API simulada. La [guía de ejecución](README.md) identifica los proveedores simulados y la evidencia disponible.
